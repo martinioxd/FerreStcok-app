@@ -8,19 +8,19 @@ const {
 
 function createApp({ config, store, khipuService, logger = console }) {
   const app = express();
-app.get('/checkout', (req, res) => {
-  res.send(`<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-  <body style="font-family:sans-serif;padding:20px;text-align:center">
-    <h2>Pagar con Khipu - FerreStock</h2>
-    <input id="amt" type="number" value="5000" style="padding:10px;width:90%;margin:8px 0"><br>
-    <input id="sub" value="Compra en FerreStock" style="padding:10px;width:90%;margin:8px 0"><br>
-    <button onclick="pagar()" style="padding:14px 24px;background:#5e35b1;color:#fff;border:0;border-radius:8px;font-size:16px">Pagar ahora</button>
-    <script>async function pagar(){
-      const r = await fetch('/api/payments/khipu/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:+amt.value,subject:sub.value})});
-      const d = await r.json(); if(d.payment_url) location.href = d.payment_url;
-    }</script>
-  </body></html>`);
-});
+  app.get('/checkout', (req, res) => {
+    res.send(`<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+    <body style="font-family:sans-serif;padding:20px;text-align:center">
+      <h2>Pagar con Khipu - FerreStock</h2>
+      <input id="amt" type="number" value="5000" style="padding:10px;width:90%;margin:8px 0"><br>
+      <input id="sub" value="Compra en FerreStock" style="padding:10px;width:90%;margin:8px 0"><br>
+      <button onclick="pagar()" style="padding:14px 24px;background:#5e35b1;color:#fff;border:0;border-radius:8px;font-size:16px">Pagar ahora</button>
+      <script>async function pagar(){
+        const r = await fetch('/api/payments/khipu/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:+amt.value,subject:sub.value})});
+        const d = await r.json(); if(d.payment_url) location.href = d.payment_url;
+      }</script>
+    </body></html>`);
+  });
 
   const reports = createFinancialReportService(
     store.database,
@@ -69,8 +69,8 @@ app.get('/checkout', (req, res) => {
   app.post('/api/payments/khipu/create', async (req, res) => {
     const { amount, subject, transaction_id: requestedTransactionId } = req.body || {};
     if (!Number.isSafeInteger(amount) || amount <= 0 ||
-        typeof subject !== 'string' || subject.trim().length < 1 || subject.trim().length > 255 ||
-        (requestedTransactionId !== undefined && !validTransactionId(requestedTransactionId))) {
+      typeof subject !== 'string' || subject.trim().length < 1 || subject.trim().length > 255 ||
+      (requestedTransactionId !== undefined && !validTransactionId(requestedTransactionId))) {
       return res.status(400).json({
         error: 'Solicitud inválida: amount debe ser un entero CLP positivo, subject debe tener 1-255 caracteres y transaction_id debe ser válido.'
       });
@@ -167,9 +167,28 @@ app.get('/checkout', (req, res) => {
     });
   });
 
-  app.get('/api/payments/:transactionId', (req, res) => {
-    const order = store.findByTransactionId(req.params.transactionId);
+  app.get('/api/payments/:transactionId', async (req, res) => {
+    let order = store.findByTransactionId(req.params.transactionId);
     if (!order) return res.status(404).json({ error: 'Orden no encontrada.' });
+
+    if (order.status === 'PENDING' && order.payment_id) {
+      try {
+        await verifyAndUpdatePayment(order.payment_id, { store, khipuService, logger });
+        order = store.findByTransactionId(req.params.transactionId);
+        if (!order) {
+          return res.json({
+            transaction_id: req.params.transactionId,
+            status: 'REJECTED'
+          });
+        }
+      } catch (error) {
+        logger.warn('No se pudo consultar Khipu en vivo al verificar estado.', {
+          transactionId: req.params.transactionId,
+          error: error.message
+        });
+      }
+    }
+
     return res.json({
       transaction_id: order.transaction_id,
       amount: order.amount,
@@ -269,12 +288,13 @@ box-shadow:0 8px 32px #15343a18}h1{color:#087f72}</style></html>`;
 }
 
 function escapeHtml(value) {
-  return value.replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  })[char]);
+  return String(value)
+    .split('&').join('&amp;')
+    .split('<').join('&lt;')
+    .split('>').join('&gt;')
+    .split('"').join('&quot;')
+    .split("'").join('&#39;');
 }
 
-
-
-
 module.exports = { createApp, verifyAndUpdatePayment };
+

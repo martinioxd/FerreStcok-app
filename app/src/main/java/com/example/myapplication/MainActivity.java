@@ -1,101 +1,89 @@
 package com.example.myapplication;
 
-import android.Manifest;
-import android.content.ClipData;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.net.Uri;
-import android.os.Build;
+import android.os.Bundle;
 import android.util.Log;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
+import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.myapplication.config.AppConfigManager;
 import com.example.myapplication.data.local.entity.PaymentEntity;
-import com.example.myapplication.data.local.entity.SaleMovementRow;
+import com.example.myapplication.data.local.entity.UserEntity;
+import com.example.myapplication.data.repository.AuthRepository;
 import com.example.myapplication.network.PaymentRepository;
-import com.example.myapplication.network.RetrofitClient;
-import com.example.myapplication.network.model.FinancialReportResponse;
-import com.example.myapplication.network.model.HealthResponse;
-import com.example.myapplication.reporting.PdfReportManager;
+import com.example.myapplication.network.model.ReportSummaryResponse;
+import com.example.myapplication.ui.auth.LoginActivity;
+import com.example.myapplication.ui.dashboard.DashboardActivity;
+import com.example.myapplication.ui.history.HistoryActivity;
 import com.example.myapplication.ui.home.HomeActivity;
-import com.example.myapplication.util.SessionManager;
+import com.example.myapplication.ui.salida.SalidaNuevaActivity;
+import com.example.myapplication.util.ChileCurrencyFormatter;
+import com.google.android.material.button.MaterialButton;
 
-import java.io.IOException;
-import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
-import java.util.Currency;
-import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 
-import okhttp3.ResponseBody;
-import retrofit2.Call;
-import retrofit2.Callback;
-import retrofit2.Response;
+public class MainActivity extends AppCompatActivity {
 
-public class MainActivity extends HomeActivity {
     private static final String TAG = "MainActivity";
-    private static final int REQUEST_WRITE_DOWNLOADS = 941;
-
-    private AppConfigManager config;
+    private AuthRepository authRepository;
     private PaymentRepository paymentRepository;
-    private PdfReportManager pdfReportManager;
-    private int userId;
-    private boolean exportPdfAfterPermission;
+    private AppConfigManager configManager;
+    private TextView tvUserGreeting;
+    private int currentUserId = -1;
+    private String currentFirebaseUid = "";
 
     @Override
-    protected void onCreate(android.os.Bundle savedInstanceState) {
+    protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (isFinishing()) return;
 
-        config = new AppConfigManager(this);
-        SessionManager session = SessionManager.getInstance(this);
-        userId = session.getUserId();
-        paymentRepository = new PaymentRepository(this, userId, session.getFirebaseUid());
-        pdfReportManager = new PdfReportManager(this, userId);
-        setupFinancialReportsCard();
-        if (config.isUsingServerBackend()) checkBackendHealth();
-    }
-
-    private void setupFinancialReportsCard() {
-        View reportsCard = findViewById(R.id.card_informes);
-        if (reportsCard == null) {
-            Log.e(TAG, "No se encontró la tarjeta de reportes financieros.");
+        authRepository = new AuthRepository(this);
+        configManager = new AppConfigManager(this);
+        if (!authRepository.isLoggedIn()) {
+            goToLogin();
             return;
         }
-        reportsCard.setOnClickListener(view -> loadFinancialReport());
+
+        setContentView(R.layout.activity_main);
+        tvUserGreeting = findViewById(R.id.tvUserGreeting);
+        setupMenuListeners();
+        loadUserData();
     }
 
-    private void loadFinancialReport() {
-        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-        Calendar calendar = Calendar.getInstance();
-        String to = dateFormat.format(calendar.getTime());
-        calendar.set(Calendar.DAY_OF_MONTH, 1);
-        String from = dateFormat.format(calendar.getTime());
-
-        if (config.isUsingServerBackend()) {
-            loadBackendReport(from, to);
-        } else {
-            loadLocalReport(from, to);
-        }
+    private void loadUserData() {
+        authRepository.getCurrentUser(resource -> {
+            if (resource.isSuccess() && resource.getData() != null) {
+                UserEntity user = resource.getData();
+                currentUserId = user.getId();
+                currentFirebaseUid = user.getFirebaseUid() != null ? user.getFirebaseUid() : "";
+                paymentRepository = new PaymentRepository(this, currentUserId, currentFirebaseUid);
+                String name = user.getFullName() != null && !user.getFullName().isEmpty()
+                        ? user.getFullName()
+                        : user.getUsername();
+                tvUserGreeting.setText("Hola, " + name + " \uD83D\uDC4B");
+            } else if (resource.isError()) {
+                goToLogin();
+            }
+        });
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         if (paymentRepository != null) {
-            paymentRepository.verifyLatestPending(true, new PaymentRepository.StatusCallback() {
+            paymentRepository.verifyLatestPending(false, new PaymentRepository.StatusCallback() {
                 @Override
                 public void onVerified(PaymentEntity payment, boolean changed, boolean openPayment) {
                     if (!isFinishing() && changed && payment != null
-                            && "PAID".equals(payment.getStatus())) {
+                            && ("PAGADO".equalsIgnoreCase(payment.getStatus())
+                                    || "PAID".equalsIgnoreCase(payment.getStatus()))) {
                         Toast.makeText(MainActivity.this,
                                 "Pago Khipu confirmado y stock actualizado.",
                                 Toast.LENGTH_SHORT).show();
@@ -111,521 +99,165 @@ public class MainActivity extends HomeActivity {
 
         android.content.SharedPreferences prefs = getSharedPreferences("ferrestock_migrations", MODE_PRIVATE);
         java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
-            com.example.myapplication.data.local.AppDatabase db =
-                    com.example.myapplication.data.local.AppDatabase.getInstance(this);
-            if (!prefs.getBoolean("fix_stock_108_to_78_done", false)) {
+            com.example.myapplication.data.local.AppDatabase db = com.example.myapplication.data.local.AppDatabase
+                    .getInstance(this);
+            if (!prefs.getBoolean("fix_stock_146_to_78_done", false)) {
+                db.productDao().updateStockWhereEquals(146, 78, System.currentTimeMillis());
                 db.productDao().updateStockWhereEquals(108, 78, System.currentTimeMillis());
-                prefs.edit().putBoolean("fix_stock_108_to_78_done", true).apply();
-            }
-            if (!prefs.getBoolean("sync_cemento_stock_done", false)) {
-                java.util.List<com.example.myapplication.data.local.entity.ProductEntity> products =
-                        db.productDao().getAllProductsSync();
-                java.util.List<com.example.myapplication.data.local.entity.MovementEntity> movements =
-                        db.movementDao().getAllMovementsSyncByUser(userId);
-                for (com.example.myapplication.data.local.entity.ProductEntity product : products) {
-                    if (product.getName() != null
-                            && product.getName().toLowerCase(Locale.ROOT).contains("cemento 25 kg")) {
-                        com.example.myapplication.data.local.entity.MovementEntity lastSalida = null;
-                        for (com.example.myapplication.data.local.entity.MovementEntity m : movements) {
-                            if (m.getProductId() == product.getId()
-                                    && com.example.myapplication.data.local.entity.MovementEntity.TYPE_SALIDA
-                                    .equals(m.getMovementType())) {
-                                if (lastSalida == null || m.getTimestamp() > lastSalida.getTimestamp()) {
-                                    lastSalida = m;
-                                }
-                            }
-                        }
-                        if (lastSalida != null && product.getStock() != lastSalida.getStockAfter()) {
-                            db.productDao().updateStock(
-                                    product.getId(),
-                                    lastSalida.getStockAfter(),
-                                    System.currentTimeMillis());
-                        } else if (lastSalida == null && product.getStock() == 108) {
-                            db.productDao().updateStock(
-                                    product.getId(),
-                                    78,
-                                    System.currentTimeMillis());
-                        }
-                    }
-                }
-                prefs.edit().putBoolean("sync_cemento_stock_done", true).apply();
+                prefs.edit().putBoolean("fix_stock_146_to_78_done", true).apply();
             }
         });
     }
 
-    private void loadBackendReport(String from, String to) {
-        RetrofitClient.getApiService(config.getBackendBaseUrl()).getReportSummary(from, to)
-                .enqueue(new Callback<FinancialReportResponse>() {
-                    @Override
-                    public void onResponse(
-                            Call<FinancialReportResponse> call,
-                            Response<FinancialReportResponse> response
-                    ) {
-                        if (isFinishing()) return;
-                        if (!response.isSuccessful() || response.body() == null) {
-                            showApiError("No se pudo cargar el reporte financiero.",
-                                    response.code(), response.errorBody());
-                            return;
-                        }
-                        FinancialReportResponse backendReport = response.body();
-                        Calendar start = Calendar.getInstance();
-                        start.set(Calendar.DAY_OF_MONTH, 1);
-                        start.set(Calendar.HOUR_OF_DAY, 0);
-                        start.set(Calendar.MINUTE, 0);
-                        start.set(Calendar.SECOND, 0);
-                        start.set(Calendar.MILLISECOND, 0);
-                        Calendar end = Calendar.getInstance();
-                        end.set(Calendar.HOUR_OF_DAY, 23);
-                        end.set(Calendar.MINUTE, 59);
-                        end.set(Calendar.SECOND, 59);
-                        end.set(Calendar.MILLISECOND, 999);
-                        paymentRepository.loadLocalReport(start.getTimeInMillis(), end.getTimeInMillis(),
-                                userId, new PaymentRepository.ReportCallback() {
-                                    @Override
-                                    public void onLoaded(
-                                            List<PaymentEntity> payments,
-                                            List<SaleMovementRow> movements
-                                    ) {
-                                        if (isFinishing()) return;
-                                        long localPaymentsTotal = 0;
-                                        for (PaymentEntity p : payments) {
-                                            localPaymentsTotal += p.getAmount();
-                                        }
-                                        long localMovementsTotal = 0;
-                                        for (SaleMovementRow m : movements) {
-                                            localMovementsTotal += Math.round(m.unitPrice * m.quantity);
-                                        }
-                                        long localTotal = Math.max(localPaymentsTotal, localMovementsTotal);
-                                        int localCount = Math.max(payments.size(), movements.size());
-                                        if (backendReport.grossSales <= 0 && localTotal > 0) {
-                                            backendReport.grossSales = localTotal;
-                                            backendReport.orderCount = Math.max(backendReport.orderCount, localCount);
-                                        } else if (localTotal > backendReport.grossSales) {
-                                            backendReport.grossSales = localTotal;
-                                            backendReport.orderCount = Math.max(backendReport.orderCount, localCount);
-                                        }
-                                        showFinancialReport(backendReport, from, to);
-                                    }
+    private void setupMenuListeners() {
+        findViewById(R.id.cardInicio).setOnClickListener(v -> startActivity(new Intent(this, HomeActivity.class)));
 
-                                    @Override
-                                    public void onError(String message) {
-                                        if (!isFinishing()) {
-                                            showFinancialReport(backendReport, from, to);
-                                        }
-                                    }
-                                });
-                    }
+        findViewById(R.id.cardSalida)
+                .setOnClickListener(v -> startActivity(new Intent(this, SalidaNuevaActivity.class)));
 
-                    @Override
-                    public void onFailure(Call<FinancialReportResponse> call, Throwable error) {
-                        if (!isFinishing()) {
-                            showErrorDialog("No se pudo conectar con el backend.",
-                                    error.getLocalizedMessage());
-                        }
-                    }
-                });
+        findViewById(R.id.cardDashboard)
+                .setOnClickListener(v -> startActivity(new Intent(this, DashboardActivity.class)));
+
+        findViewById(R.id.cardHistorial)
+                .setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
+
+        findViewById(R.id.cardReportes).setOnClickListener(v -> showReportDialog());
+
+        findViewById(R.id.btnLogout).setOnClickListener(v -> confirmLogout());
     }
 
-    private void loadLocalReport(String from, String to) {
-        Calendar start = Calendar.getInstance();
-        start.set(Calendar.DAY_OF_MONTH, 1);
-        start.set(Calendar.HOUR_OF_DAY, 0);
-        start.set(Calendar.MINUTE, 0);
-        start.set(Calendar.SECOND, 0);
-        start.set(Calendar.MILLISECOND, 0);
-        Calendar end = Calendar.getInstance();
-        end.set(Calendar.HOUR_OF_DAY, 23);
-        end.set(Calendar.MINUTE, 59);
-        end.set(Calendar.SECOND, 59);
-        end.set(Calendar.MILLISECOND, 999);
-
-        paymentRepository.loadLocalReport(start.getTimeInMillis(), end.getTimeInMillis(),
-                userId, new PaymentRepository.ReportCallback() {
-                    @Override
-                    public void onLoaded(
-                            List<PaymentEntity> payments,
-                            List<SaleMovementRow> movements
-                    ) {
-                        if (isFinishing()) return;
-                        long total = 0;
-                        for (PaymentEntity payment : payments) total += payment.getAmount();
-                        if (total == 0 && !movements.isEmpty()) {
-                            for (SaleMovementRow movement : movements) {
-                                total += Math.round(movement.unitPrice * movement.quantity);
-                            }
-                        }
-                        int count = Math.max(payments.size(), movements.size());
-                        showLocalFinancialReport(total, count, movements.size(), from, to);
-                    }
-
-                    @Override
-                    public void onError(String message) {
-                        if (!isFinishing()) showErrorDialog("No se pudo cargar el reporte.", message);
-                    }
-                });
-    }
-
-    private void showLocalFinancialReport(
-            long total,
-            int paymentCount,
-            int movementCount,
-            String from,
-            String to
-    ) {
-        NumberFormat currencyFormat = getCurrencyFormat();
-        long neto = Math.round(total / 1.19d);
-        long iva = total - neto;
-        String message = "Período: " + from + " al " + to
-                + "\n\nTotal con IVA (19%): " + currencyFormat.format(total)
-                + "\nNeto / Ganancias: " + currencyFormat.format(neto)
-                + "\nIVA (19%): " + currencyFormat.format(iva)
-                + "\nPagos confirmados: " + paymentCount
-                + "\nMovimientos de salida: " + movementCount
-                + "\nOrigen: Room (modo autónomo)";
-        new AlertDialog.Builder(this)
-                .setTitle("Reportes financieros")
-                .setMessage(message)
-                .setNegativeButton("Ver / Compartir Último PDF",
-                        (dialog, which) -> showLastPdfOptionsDialog())
-                .setNeutralButton("Exportar PDF / CSV",
-                        (dialog, which) -> showReportExportActionsDialog(from, to, false))
-                .setPositiveButton("Cerrar", null)
-                .show();
-    }
-
-    private void exportLocalReport(String from, String to) {
-        Calendar start = Calendar.getInstance();
-        start.set(Calendar.DAY_OF_MONTH, 1);
-        start.set(Calendar.HOUR_OF_DAY, 0);
-        start.set(Calendar.MINUTE, 0);
-        start.set(Calendar.SECOND, 0);
-        start.set(Calendar.MILLISECOND, 0);
-        Calendar end = Calendar.getInstance();
-        end.set(Calendar.HOUR_OF_DAY, 23);
-        end.set(Calendar.MINUTE, 59);
-        end.set(Calendar.SECOND, 59);
-        end.set(Calendar.MILLISECOND, 999);
-        paymentRepository.loadLocalReport(start.getTimeInMillis(), end.getTimeInMillis(),
-                userId, new PaymentRepository.ReportCallback() {
-                    @Override
-                    public void onLoaded(
-                            List<PaymentEntity> payments,
-                            List<SaleMovementRow> movements
-                    ) {
-                        if (isFinishing()) return;
-                        StringBuilder csv = new StringBuilder(
-                                "tipo,fecha,detalle,cantidad,precio_unitario,total,estado,transaction_id\n");
-                        SimpleDateFormat dateFormat =
-                                new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
-                        for (PaymentEntity payment : payments) {
-                            appendCsvRow(csv, "pago", dateFormat.format(new Date(payment.getCreatedAt())),
-                                    payment.getSubject(), "", "", payment.getAmount(),
-                                    payment.getStatus(), payment.getTransactionId());
-                        }
-                        for (SaleMovementRow movement : movements) {
-                            double total = movement.unitPrice * movement.quantity;
-                            appendCsvRow(csv, "salida", dateFormat.format(new Date(movement.timestamp)),
-                                    movement.productName, movement.quantity, movement.unitPrice,
-                                    total, "", "");
-                        }
-                        if (payments.isEmpty() && movements.isEmpty()) {
-                            showErrorDialog("Reporte vacío",
-                                    "No hay pagos ni movimientos para compartir en este período.");
-                            return;
-                        }
-                        shareCsv(csv.toString(), from, to);
-                    }
-
-                    @Override
-                    public void onError(String message) {
-                        if (!isFinishing()) showErrorDialog("No se pudo exportar el reporte.", message);
-                    }
-                });
-    }
-
-    private void appendCsvRow(
-            StringBuilder csv,
-            String type,
-            String date,
-            String detail,
-            Object quantity,
-            Object unitPrice,
-            Object total,
-            String status,
-            String transactionId
-    ) {
-        csv.append(csvValue(type)).append(',')
-                .append(csvValue(date)).append(',')
-                .append(csvValue(detail)).append(',')
-                .append(csvValue(quantity)).append(',')
-                .append(csvValue(unitPrice)).append(',')
-                .append(csvValue(total)).append(',')
-                .append(csvValue(status)).append(',')
-                .append(csvValue(transactionId)).append('\n');
-    }
-
-    private String csvValue(Object value) {
-        String text = value == null ? "" : value.toString();
-        return "\"" + text.replace("\"", "\"\"") + "\"";
-    }
-
-    private void showFinancialReport(FinancialReportResponse report, String from, String to) {
-        NumberFormat currencyFormat = getCurrencyFormat();
-        String paymentStatus = report.orderCount > 0
-                ? "Pagos confirmados (PAID)"
-                : "Sin pagos confirmados";
-        String message = "Período: " + from + " al " + to
-                + "\n\nTotal recaudado: " + currencyFormat.format(report.grossSales)
-                + "\nPagos / órdenes: " + report.orderCount
-                + "\nEstado: " + paymentStatus;
-
-        new AlertDialog.Builder(this)
-                .setTitle("Reportes financieros")
-                .setMessage(message)
-                .setNegativeButton("Ver / Compartir Último PDF",
-                        (dialog, which) -> showLastPdfOptionsDialog())
-                .setNeutralButton("Exportar PDF / CSV",
-                        (dialog, which) -> showReportExportActionsDialog(from, to, true))
-                .setPositiveButton("Cerrar", null)
-                .show();
-    }
-
-    private void showReportExportActionsDialog(String from, String to, boolean backendReport) {
-        String[] actions = {
-                "Generar / abrir PDF",
-                "Ver / compartir último PDF",
-                "Exportar / compartir CSV"
-        };
-        new AlertDialog.Builder(this)
-                .setTitle("Exportar reporte")
-                .setItems(actions, (dialog, which) -> {
-                    if (which == 0) {
-                        generatePdfReport();
-                    } else if (which == 1) {
-                        showLastPdfOptionsDialog();
-                    } else if (backendReport) {
-                        exportBackendReport(from, to);
-                    } else {
-                        exportLocalReport(from, to);
-                    }
-                })
-                .show();
-    }
-
-    private void showLastPdfOptionsDialog() {
-        String[] actions = {"Abrir PDF", "Compartir PDF"};
-        new AlertDialog.Builder(this)
-                .setTitle("Último PDF de FerreStock")
-                .setItems(actions, (dialog, which) -> loadLastPdf(which == 1))
-                .show();
-    }
-
-    private void generatePdfReport() {
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P
-                && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED) {
-            exportPdfAfterPermission = true;
-            ActivityCompat.requestPermissions(this,
-                    new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
-                    REQUEST_WRITE_DOWNLOADS);
+    private void showReportDialog() {
+        if (paymentRepository == null && currentUserId > 0) {
+            paymentRepository = new PaymentRepository(this, currentUserId, currentFirebaseUid);
+        }
+        if (paymentRepository == null) {
+            Toast.makeText(this, "Aún estamos cargando tu sesión.", Toast.LENGTH_SHORT).show();
             return;
         }
 
-        exportPdfAfterPermission = false;
-        pdfReportManager.generateOrReuse(new PdfReportManager.Callback() {
+        View dialogView = LayoutInflater.from(this)
+                .inflate(R.layout.dialog_financial_report, null, false);
+        TextView tvSummary = dialogView.findViewById(R.id.tvReportSummary);
+        TextView tvBackendInfo = dialogView.findViewById(R.id.tvReportBackendUrl);
+        MaterialButton btnOpenReport = dialogView.findViewById(R.id.btnOpenReport);
+
+        String[] range = currentMonthRange();
+        String from = range[0];
+        String to = range[1];
+        tvBackendInfo.setText("Período " + from + " al " + to + "\nBackend activo: "
+                + configManager.getBackendBaseUrl());
+        tvSummary.setText("Consultando resumen financiero en el servidor...");
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Reportes financieros")
+                .setView(dialogView)
+                .setNegativeButton("Cerrar", null)
+                .create();
+
+        btnOpenReport.setOnClickListener(v -> openReportUrl(from, to));
+        dialog.show();
+        loadBackendReport(from, to, tvSummary);
+    }
+
+    private void loadBackendReport(String from, String to, TextView target) {
+        paymentRepository.loadReportSummary(from, to, new PaymentRepository.ReportCallback() {
             @Override
-            public void onReady(Uri uri, boolean reused) {
-                runOnUiThread(() -> {
-                    if (isFinishing()) return;
-                    if (reused) {
-                        Toast.makeText(MainActivity.this, "Abriendo el PDF existente.",
-                                Toast.LENGTH_SHORT).show();
-                    }
-                    openPdf(uri);
-                });
-            }
-
-            @Override
-            public void onError(String message) {
-                runOnUiThread(() -> {
-                    if (!isFinishing()) {
-                        Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
-                    }
-                });
-            }
-        });
-    }
-
-    private void loadLastPdf(boolean share) {
-        pdfReportManager.loadLastPdf(new PdfReportManager.Callback() {
-            @Override
-            public void onReady(Uri uri, boolean reused) {
-                runOnUiThread(() -> {
-                    if (isFinishing()) return;
-                    if (share) {
-                        sharePdf(uri);
-                    } else {
-                        openPdf(uri);
-                    }
-                });
-            }
-
-            @Override
-            public void onError(String message) {
-                runOnUiThread(() -> {
-                    if (!isFinishing()) {
-                        Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
-                    }
-                });
-            }
-        });
-    }
-
-    private void openPdf(Uri uri) {
-        Intent intent = new Intent(Intent.ACTION_VIEW);
-        intent.setDataAndType(uri, "application/pdf");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            startActivity(intent);
-        } catch (ActivityNotFoundException error) {
-            Toast.makeText(this, "No hay un visor PDF instalado.", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void sharePdf(Uri uri) {
-        Intent intent = new Intent(Intent.ACTION_SEND);
-        intent.setType("application/pdf");
-        intent.putExtra(Intent.EXTRA_STREAM, uri);
-        intent.setClipData(ClipData.newUri(getContentResolver(), "Reporte PDF", uri));
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            startActivity(Intent.createChooser(intent, "Compartir reporte PDF"));
-        } catch (ActivityNotFoundException error) {
-            Toast.makeText(this, "No hay aplicaciones disponibles para compartir el PDF.",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(
-            int requestCode,
-            String[] permissions,
-            int[] grantResults
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode != REQUEST_WRITE_DOWNLOADS || !exportPdfAfterPermission) return;
-        exportPdfAfterPermission = false;
-        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            generatePdfReport();
-        } else {
-            Toast.makeText(this, "Se necesita permiso de almacenamiento para guardar el PDF.",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private NumberFormat getCurrencyFormat() {
-        NumberFormat format = NumberFormat.getCurrencyInstance(new Locale("es", "CL"));
-        format.setCurrency(Currency.getInstance("CLP"));
-        format.setMaximumFractionDigits(0);
-        format.setMinimumFractionDigits(0);
-        return format;
-    }
-
-    private void exportBackendReport(String from, String to) {
-        RetrofitClient.getApiService(config.getBackendBaseUrl()).exportReport(from, to)
-                .enqueue(new Callback<ResponseBody>() {
+            public void onLoaded(ReportSummaryResponse report) {
+                paymentRepository.loadLocalReport(from, to, new PaymentRepository.ReportCallback() {
                     @Override
-                    public void onResponse(
-                            Call<ResponseBody> call,
-                            Response<ResponseBody> response
-                    ) {
-                        if (isFinishing()) return;
-                        if (!response.isSuccessful() || response.body() == null) {
-                            showApiError("No se pudo exportar el reporte.",
-                                    response.code(), response.errorBody());
+                    public void onLoaded(ReportSummaryResponse localReport) {
+                        if (isFinishing())
                             return;
-                        }
-                        try {
-                            String csv = response.body().string();
-                            if (csv.trim().isEmpty()) {
-                                showErrorDialog("Reporte vacío",
-                                        "No hay datos CSV para compartir en este período.");
-                                return;
+                        ReportSummaryResponse finalReport = report;
+                        if (localReport != null && localReport.ordersCount > 0) {
+                            if (finalReport == null || finalReport.ordersCount == 0
+                                    || localReport.totalGrossAmount > finalReport.totalGrossAmount) {
+                                finalReport = localReport;
                             }
-                            shareCsv(csv, from, to);
-                        } catch (IOException error) {
-                            showErrorDialog("No se pudo leer el CSV.", error.getMessage());
                         }
+                        target.setText(formatReport(finalReport));
                     }
 
                     @Override
-                    public void onFailure(Call<ResponseBody> call, Throwable error) {
-                        if (!isFinishing()) {
-                            showErrorDialog("No se pudo conectar con el backend.",
-                                    error.getLocalizedMessage());
-                        }
+                    public void onError(String localError) {
+                        if (isFinishing())
+                            return;
+                        target.setText(formatReport(report));
                     }
                 });
+            }
+
+            @Override
+            public void onError(String message) {
+                paymentRepository.loadLocalReport(from, to, new PaymentRepository.ReportCallback() {
+                    @Override
+                    public void onLoaded(ReportSummaryResponse report) {
+                        if (isFinishing())
+                            return;
+                        target.setText(formatReport(report) + "\n\nNota servidor: " + message);
+                    }
+
+                    @Override
+                    public void onError(String localError) {
+                        if (isFinishing())
+                            return;
+                        target.setText("No se pudo cargar el reporte: " + message);
+                    }
+                });
+            }
+        });
     }
 
-    private void shareCsv(String csv, String from, String to) {
-        Intent sendIntent = new Intent(Intent.ACTION_SEND);
-        sendIntent.setType("text/csv");
-        sendIntent.putExtra(Intent.EXTRA_SUBJECT,
-                "Reporte financiero " + from + " a " + to + ".csv");
-        sendIntent.putExtra(Intent.EXTRA_TEXT, csv);
+    private String formatReport(ReportSummaryResponse report) {
+        if (report == null)
+            return "Sin datos disponibles.";
+        String base = "Total recaudado: " + ChileCurrencyFormatter.format(report.totalGrossAmount)
+                + "\nVentas netas (sin IVA): " + ChileCurrencyFormatter.format(report.netSalesAmount)
+                + "\nIVA incluido (19%): " + ChileCurrencyFormatter.format(report.vatAmount)
+                + "\nComisión estimada Khipu: " + ChileCurrencyFormatter.format(report.gatewayFeeAmount)
+                + "\nIngreso estimado después de comisión: " + ChileCurrencyFormatter.format(report.netAfterFeeAmount)
+                + "\nPagos / órdenes: " + report.ordersCount;
+        if (report.ordersCount == 0) {
+            return base + "\nEstado: Sin pagos confirmados en el período seleccionado.";
+        }
+        return base;
+    }
+
+    private void openReportUrl(String from, String to) {
+        String url = configManager.getBackendBaseUrl()
+                + "api/reports/export?from=" + from + "&to=" + to;
         try {
-            startActivity(Intent.createChooser(sendIntent, "Exportar / Compartir CSV"));
-        } catch (ActivityNotFoundException error) {
-            showErrorDialog("No hay aplicaciones disponibles para compartir el reporte.",
-                    error.getLocalizedMessage());
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception error) {
+            Toast.makeText(this, "No se pudo abrir el reporte: " + error.getLocalizedMessage(),
+                    Toast.LENGTH_LONG).show();
         }
     }
 
-    private void showApiError(String title, int statusCode, ResponseBody errorBody) {
-        String message = "Error HTTP " + statusCode;
-        try {
-            if (errorBody != null) message += "\n" + errorBody.string();
-        } catch (IOException error) {
-            message += "\nNo se pudo leer el detalle del error.";
-        }
-        showErrorDialog(title, message);
+    private String[] currentMonthRange() {
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        Calendar end = Calendar.getInstance();
+        Calendar start = Calendar.getInstance();
+        start.set(Calendar.DAY_OF_MONTH, 1);
+        return new String[] { format.format(start.getTime()), format.format(end.getTime()) };
     }
 
-    private void showErrorDialog(String title, String detail) {
-        String message = detail == null || detail.trim().isEmpty()
-                ? "Inténtalo nuevamente."
-                : detail;
+    private void confirmLogout() {
         new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setMessage(message)
-                .setPositiveButton("Cerrar", null)
+                .setTitle("Cerrar sesión")
+                .setMessage("¿Estás seguro de que deseas salir de tu cuenta?")
+                .setPositiveButton("Salir", (dialog, which) -> {
+                    authRepository.logout();
+                    goToLogin();
+                })
+                .setNegativeButton("Cancelar", null)
                 .show();
     }
 
-    private void checkBackendHealth() {
-        RetrofitClient.getApiService(config.getBackendBaseUrl()).getHealth()
-                .enqueue(new Callback<HealthResponse>() {
-                    @Override
-                    public void onResponse(
-                            Call<HealthResponse> call,
-                            Response<HealthResponse> response
-                    ) {
-                        if (response.isSuccessful() && response.body() != null) {
-                            Log.i(TAG, "Backend conectado: " + response.body().status);
-                            return;
-                        }
-                        Log.e(TAG, "Error HTTP al conectar con el backend: " + response.code());
-                        Toast.makeText(MainActivity.this,
-                                "No se pudo conectar con el backend.", Toast.LENGTH_LONG).show();
-                    }
-
-                    @Override
-                    public void onFailure(Call<HealthResponse> call, Throwable error) {
-                        Log.e(TAG, "Falló la conexión con el backend.", error);
-                        Toast.makeText(MainActivity.this,
-                                "No se pudo conectar con el backend.", Toast.LENGTH_LONG).show();
-                    }
-                });
+    private void goToLogin() {
+        Intent intent = new Intent(this, LoginActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
+        finish();
     }
 }

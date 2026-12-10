@@ -38,4 +38,7 @@ public interface ApiService {
             @Query("from") String from,
             @Query("to") String to
     );
+
+    @POST("api/sales/{id}/cancel")
+    Call<ResponseBody> cancelSale(@Path("id") String transactionId);
 }

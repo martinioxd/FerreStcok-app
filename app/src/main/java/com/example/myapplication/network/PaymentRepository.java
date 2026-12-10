@@ -103,23 +103,22 @@ public final class PaymentRepository {
             } catch (IOException error) {
                 Log.w(TAG, "La venta quedó en cola local porque no se pudo sincronizar con Khipu.",
                         error);
-                String message = "No se pudo confirmar la creación del pago en Khipu";
-                if (!isBlank(error.getLocalizedMessage())) {
-                    message += ": " + error.getLocalizedMessage();
-                }
-                message += ". La venta quedó guardada localmente para reintentar; "
+                String message = "No se pudo confirmar la creación del pago en Khipu ("
+                        + formatExceptionMessage(error)
+                        + "). La venta quedó guardada localmente para reintentar; "
                         + "todavía no figura como pago confirmado y no se descontó el stock.";
                 queuePendingPayment(payment, callback, message);
             } catch (IllegalArgumentException error) {
                 Log.e(TAG, "La venta quedó en cola local por una configuración inválida.", error);
                 queuePendingPayment(payment, callback,
                         "Venta pendiente guardada localmente; no se descontó el stock. "
-                                + "Revisa la URL HTTPS del backend.");
+                                + "Revisa la URL HTTPS del backend ("
+                                + formatExceptionMessage(error) + ").");
             } catch (RuntimeException error) {
                 Log.e(TAG, "La venta quedó en cola local tras un error de sincronización.", error);
                 queuePendingPayment(payment, callback,
                         "Venta pendiente guardada localmente; no se descontó el stock. "
-                                + "No se pudo sincronizar; inténtalo nuevamente.");
+                                + "Error de red/sincronización: " + formatExceptionMessage(error));
             }
         });
     }
@@ -192,18 +191,23 @@ public final class PaymentRepository {
                     return;
                 }
 
-                long updatedAt = System.currentTimeMillis();
-                if (paymentDao.cancelQueuedPayment(payment.getTransactionId(), userId,
-                        updatedAt) != 1) {
+                if (config.isUsingServerBackend() && !isBlank(payment.getTransactionId())) {
+                    try {
+                        RetrofitClient.getApiService(config.getBackendBaseUrl())
+                                .cancelSale(payment.getTransactionId())
+                                .execute();
+                    } catch (IOException | RuntimeException backendError) {
+                        Log.w(TAG, "No se pudo notificar la cancelación al backend.", backendError);
+                    }
+                }
+
+                if (paymentDao.deleteCancelledPayment(payment.getTransactionId(), userId) != 1) {
                     mainHandler.post(() -> callback.onCancelled(false,
                             "La venta cambió de estado; consulta su pago antes de continuar."));
                     return;
                 }
-                payment.setStatus("CANCELADO");
-                payment.setUpdatedAt(updatedAt);
-                syncToFirebase(payment);
                 mainHandler.post(() -> callback.onCancelled(true,
-                        "Venta cancelada. El stock no fue descontado."));
+                        "Venta cancelada y eliminada. El stock no fue descontado."));
             } catch (RuntimeException error) {
                 Log.e(TAG, "No se pudo cancelar la venta pendiente.", error);
                 mainHandler.post(() -> callback.onCancelled(false,
@@ -439,6 +443,16 @@ public final class PaymentRepository {
 
     private static boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
+    }
+
+    private static String formatExceptionMessage(Throwable error) {
+        if (error == null) return "Error desconocido";
+        String type = error.getClass().getSimpleName();
+        String detail = error.getLocalizedMessage();
+        if (isBlank(detail)) {
+            detail = error.getMessage();
+        }
+        return isBlank(detail) ? type : type + ": " + detail;
     }
 
     public interface PaymentCallback {

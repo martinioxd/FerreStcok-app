@@ -10,7 +10,7 @@ def escapedKhipuApiKey = khipuApiKey.replace("\\", "\\\\").replace("\"", "\\\"")
 
 def backendBaseUrl = providers.gradleProperty("backendBaseUrl")
         .orElse(providers.environmentVariable("BACKEND_BASE_URL"))
-        .getOrElse("https://ferrestock-backend.onrender.com/")
+        .getOrElse("https://ferrestcok-backend.onrender.com/")
 def escapedBackendBaseUrl = backendBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
 
 def mariadbHost = providers.gradleProperty("mariadbHost")

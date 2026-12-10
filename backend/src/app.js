@@ -144,6 +144,22 @@ app.get('/checkout', (req, res) => {
     });
   });
 
+  app.post('/api/sales/:id/cancel', (req, res) => {
+    const transactionId = validTransactionId(req.params.id);
+    if (!transactionId) {
+      return res.status(400).json({ error: 'Identificador de transacción inválido.' });
+    }
+    const outcome = store.cancelAndDeleteOrder(transactionId);
+    if (!outcome.found) {
+      return res.status(404).json({ error: 'Venta no encontrada.' });
+    }
+    if (outcome.paid) {
+      return res.status(409).json({ error: 'No se puede cancelar una venta ya pagada.' });
+    }
+    logger.info('Venta cancelada y eliminada de la base de datos.', { transactionId });
+    return res.json({ cancelled: true, transaction_id: transactionId });
+  });
+
   app.get('/api/payments/:transactionId', (req, res) => {
     const order = store.findByTransactionId(req.params.transactionId);
     if (!order) return res.status(404).json({ error: 'Orden no encontrada.' });
@@ -197,9 +213,9 @@ async function verifyAndUpdatePayment(paymentId, { store, khipuService, logger }
     ? payment.status.toLowerCase()
     : '';
   if (['rejected', 'expired', 'cancelled', 'canceled'].includes(status)) {
-    const result = store.markCreateFailed(order.transaction_id);
-    if (result.changes === 1) {
-      logger.info('Pago Khipu rechazado o cancelado.', {
+    const outcome = store.cancelAndDeleteOrder(order.transaction_id);
+    if (outcome.deleted) {
+      logger.info('Pago Khipu rechazado o cancelado; orden eliminada.', {
         paymentId,
         transactionId: order.transaction_id,
         status

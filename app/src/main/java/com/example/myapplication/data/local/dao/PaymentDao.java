@@ -34,6 +34,9 @@ public interface PaymentDao {
             "AND (payment_id IS NULL OR payment_id = '')")
     int cancelQueuedPayment(String transactionId, int userId, long updatedAt);
 
+    @Query("DELETE FROM payments WHERE transaction_id = :transactionId AND user_id = :userId AND inventory_processed = 0")
+    int deleteCancelledPayment(String transactionId, int userId);
+
     @Query("UPDATE payments SET status = 'PAGADO', inventory_processed = :inventoryProcessed, " +
             "updated_at = :updatedAt WHERE transaction_id = :transactionId AND user_id = :userId " +
             "AND status IN ('EN_PROCESO', 'PENDING')")

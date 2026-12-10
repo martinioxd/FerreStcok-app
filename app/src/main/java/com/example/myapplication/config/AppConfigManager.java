@@ -8,7 +8,7 @@ import java.net.URISyntaxException;
 
 public final class AppConfigManager {
 
-    public static final String DEFAULT_BACKEND_BASE_URL = "";
+    public static final String DEFAULT_BACKEND_BASE_URL = "https://ferrestcok-backend.onrender.com/";
 
     private static final String PREFERENCES_NAME = "app_config";
     private static final String KEY_BACKEND_BASE_URL = "backendBaseUrl";

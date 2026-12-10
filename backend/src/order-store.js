@@ -52,6 +52,30 @@ function createOrderStore(databasePath) {
     UPDATE orders SET status = 'PAID', paid_at = CURRENT_TIMESTAMP
     WHERE payment_id = ? AND status = 'PENDING'
   `);
+  const deleteNonPaidOrder = db.prepare(`
+    DELETE FROM orders WHERE transaction_id = ? AND status != 'PAID'
+  `);
+
+  function cancelAndDeleteOrder(transactionId) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = findByTransactionId.get(transactionId);
+      if (!existing) {
+        db.exec('COMMIT');
+        return { found: false, paid: false, deleted: false };
+      }
+      if (existing.status === 'PAID') {
+        db.exec('COMMIT');
+        return { found: true, paid: true, deleted: false };
+      }
+      const result = deleteNonPaidOrder.run(transactionId);
+      db.exec('COMMIT');
+      return { found: true, paid: false, deleted: result.changes > 0 };
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
 
   return {
     createOrder: (order) => insertOrder.run(order),
@@ -63,6 +87,7 @@ function createOrderStore(databasePath) {
     findByPaymentId: (paymentId) => findByPaymentId.get(paymentId),
     findByTransactionId: (transactionId) => findByTransactionId.get(transactionId),
     markPaid: (paymentId) => markPaid.run(paymentId),
+    cancelAndDeleteOrder,
     database: db,
     close: () => db.close()
   };

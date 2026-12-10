@@ -10,7 +10,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.myapplication.config.AppConfigManager;
 import com.example.myapplication.data.local.entity.PaymentEntity;
@@ -19,10 +18,7 @@ import com.example.myapplication.data.repository.AuthRepository;
 import com.example.myapplication.network.PaymentRepository;
 import com.example.myapplication.network.model.ReportSummaryResponse;
 import com.example.myapplication.ui.auth.LoginActivity;
-import com.example.myapplication.ui.dashboard.DashboardActivity;
-import com.example.myapplication.ui.history.HistoryActivity;
 import com.example.myapplication.ui.home.HomeActivity;
-import com.example.myapplication.ui.salida.SalidaNuevaActivity;
 import com.example.myapplication.util.ChileCurrencyFormatter;
 import com.google.android.material.button.MaterialButton;
 
@@ -30,100 +26,44 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Locale;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends HomeActivity {
 
     private static final String TAG = "MainActivity";
     private AuthRepository authRepository;
     private PaymentRepository paymentRepository;
     private AppConfigManager configManager;
-    private TextView tvUserGreeting;
     private int currentUserId = -1;
     private String currentFirebaseUid = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-
         authRepository = new AuthRepository(this);
         configManager = new AppConfigManager(this);
         if (!authRepository.isLoggedIn()) {
+            super.onCreate(savedInstanceState);
             goToLogin();
             return;
         }
+        super.onCreate(savedInstanceState);
 
-        setContentView(R.layout.activity_main);
-        tvUserGreeting = findViewById(R.id.tvUserGreeting);
-        setupMenuListeners();
-        loadUserData();
+        View btnReportes = findViewById(R.id.btnReportesFinancieros);
+        if (btnReportes != null) {
+            btnReportes.setOnClickListener(v -> showReportDialog());
+        }
+        loadUserSession();
     }
 
-    private void loadUserData() {
+    private void loadUserSession() {
         authRepository.getCurrentUser(resource -> {
             if (resource.isSuccess() && resource.getData() != null) {
                 UserEntity user = resource.getData();
                 currentUserId = user.getId();
                 currentFirebaseUid = user.getFirebaseUid() != null ? user.getFirebaseUid() : "";
                 paymentRepository = new PaymentRepository(this, currentUserId, currentFirebaseUid);
-                String name = user.getFullName() != null && !user.getFullName().isEmpty()
-                        ? user.getFullName()
-                        : user.getUsername();
-                tvUserGreeting.setText("Hola, " + name + " \uD83D\uDC4B");
             } else if (resource.isError()) {
                 goToLogin();
             }
         });
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (paymentRepository != null) {
-            paymentRepository.verifyLatestPending(false, new PaymentRepository.StatusCallback() {
-                @Override
-                public void onVerified(PaymentEntity payment, boolean changed, boolean openPayment) {
-                    if (!isFinishing() && changed && payment != null
-                            && ("PAGADO".equalsIgnoreCase(payment.getStatus())
-                                    || "PAID".equalsIgnoreCase(payment.getStatus()))) {
-                        Toast.makeText(MainActivity.this,
-                                "Pago Khipu confirmado y stock actualizado.",
-                                Toast.LENGTH_SHORT).show();
-                    }
-                }
-
-                @Override
-                public void onError(String message) {
-                    Log.d(TAG, "Verificación automática en onResume: " + message);
-                }
-            });
-        }
-
-        android.content.SharedPreferences prefs = getSharedPreferences("ferrestock_migrations", MODE_PRIVATE);
-        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
-            com.example.myapplication.data.local.AppDatabase db = com.example.myapplication.data.local.AppDatabase
-                    .getInstance(this);
-            if (!prefs.getBoolean("fix_stock_146_to_78_done", false)) {
-                db.productDao().updateStockWhereEquals(146, 78, System.currentTimeMillis());
-                db.productDao().updateStockWhereEquals(108, 78, System.currentTimeMillis());
-                prefs.edit().putBoolean("fix_stock_146_to_78_done", true).apply();
-            }
-        });
-    }
-
-    private void setupMenuListeners() {
-        findViewById(R.id.cardInicio).setOnClickListener(v -> startActivity(new Intent(this, HomeActivity.class)));
-
-        findViewById(R.id.cardSalida)
-                .setOnClickListener(v -> startActivity(new Intent(this, SalidaNuevaActivity.class)));
-
-        findViewById(R.id.cardDashboard)
-                .setOnClickListener(v -> startActivity(new Intent(this, DashboardActivity.class)));
-
-        findViewById(R.id.cardHistorial)
-                .setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
-
-        findViewById(R.id.cardReportes).setOnClickListener(v -> showReportDialog());
-
-        findViewById(R.id.btnLogout).setOnClickListener(v -> confirmLogout());
     }
 
     private void showReportDialog() {
@@ -157,6 +97,40 @@ public class MainActivity extends AppCompatActivity {
         btnOpenReport.setOnClickListener(v -> openReportUrl(from, to));
         dialog.show();
         loadBackendReport(from, to, tvSummary);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (paymentRepository != null) {
+            paymentRepository.verifyLatestPending(false, new PaymentRepository.StatusCallback() {
+                @Override
+                public void onVerified(PaymentEntity payment, boolean changed, boolean openPayment) {
+                    if (!isFinishing() && changed && payment != null
+                            && ("PAGADO".equalsIgnoreCase(payment.getStatus())
+                                    || "PAID".equalsIgnoreCase(payment.getStatus()))) {
+                        Toast.makeText(MainActivity.this,
+                                "Pago Khipu confirmado y stock actualizado.",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                }
+
+                @Override
+                public void onError(String message) {
+                    Log.d(TAG, "Verificación automática en onResume: " + message);
+                }
+            });
+        }
+
+        android.content.SharedPreferences prefs = getSharedPreferences("ferrestock_migrations", MODE_PRIVATE);
+        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+            com.example.myapplication.data.local.AppDatabase db = com.example.myapplication.data.local.AppDatabase
+                    .getInstance(this);
+            if (!prefs.getBoolean("fix_stock_146_to_78_done", false)) {
+                db.productDao().updateStockWhereEquals(146, 78, System.currentTimeMillis());
+                prefs.edit().putBoolean("fix_stock_146_to_78_done", true).apply();
+            }
+        });
     }
 
     private void loadBackendReport(String from, String to, TextView target) {
@@ -240,18 +214,6 @@ public class MainActivity extends AppCompatActivity {
         Calendar start = Calendar.getInstance();
         start.set(Calendar.DAY_OF_MONTH, 1);
         return new String[] { format.format(start.getTime()), format.format(end.getTime()) };
-    }
-
-    private void confirmLogout() {
-        new AlertDialog.Builder(this)
-                .setTitle("Cerrar sesión")
-                .setMessage("¿Estás seguro de que deseas salir de tu cuenta?")
-                .setPositiveButton("Salir", (dialog, which) -> {
-                    authRepository.logout();
-                    goToLogin();
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
     }
 
     private void goToLogin() {

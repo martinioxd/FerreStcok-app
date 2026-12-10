@@ -1,4 +1,4 @@
-﻿const KHIPU_BASE_URL = 'https://khipu.com';
+﻿const KHIPU_BASE_URL = 'https://payment-api.khipu.com';
 
 class KhipuApiError extends Error {
   constructor(message, statusCode) {
@@ -102,4 +102,5 @@ class KhipuService {
 }
 
 module.exports = { KhipuService, KhipuApiError, cleanPaymentId };
+
 

@@ -15,6 +15,7 @@ function createOrderStore(databasePath) {
       cost INTEGER NOT NULL DEFAULT 0 CHECK (cost >= 0),
       subject TEXT NOT NULL,
       status TEXT NOT NULL CHECK (status IN ('PENDING', 'PAID', 'CREATE_FAILED')),
+      stock_deducted INTEGER NOT NULL DEFAULT 0 CHECK (stock_deducted IN (0, 1)),
       payment_id TEXT UNIQUE,
       payment_url TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -27,6 +28,9 @@ function createOrderStore(databasePath) {
   }
   if (!columns.has('payment_url')) {
     db.exec('ALTER TABLE orders ADD COLUMN payment_url TEXT');
+  }
+  if (!columns.has('stock_deducted')) {
+    db.exec('ALTER TABLE orders ADD COLUMN stock_deducted INTEGER NOT NULL DEFAULT 0 CHECK (stock_deducted IN (0, 1))');
   }
   db.exec(`
     DELETE FROM orders
@@ -53,8 +57,8 @@ function createOrderStore(databasePath) {
   const findByPaymentId = db.prepare('SELECT * FROM orders WHERE payment_id = ?');
   const findByTransactionId = db.prepare('SELECT * FROM orders WHERE transaction_id = ?');
   const markPaid = db.prepare(`
-    UPDATE orders SET status = 'PAID', paid_at = CURRENT_TIMESTAMP
-    WHERE payment_id = ? AND status = 'PENDING'
+    UPDATE orders SET status = 'PAID', paid_at = CURRENT_TIMESTAMP, stock_deducted = 1
+    WHERE payment_id = ? AND status = 'PENDING' AND stock_deducted = 0
   `);
   const deleteNonPaidOrder = db.prepare(`
     DELETE FROM orders WHERE transaction_id = ? AND status != 'PAID'
@@ -70,11 +74,12 @@ function createOrderStore(databasePath) {
       }
       if (existing.status === 'PAID') {
         db.exec('COMMIT');
-        return { found: true, paid: true, deleted: false };
+        return { found: true, paid: true, deleted: false, stockDeducted: Boolean(existing.stock_deducted) };
       }
+      const stockDeducted = Boolean(existing.stock_deducted);
       const result = deleteNonPaidOrder.run(transactionId);
       db.exec('COMMIT');
-      return { found: true, paid: false, deleted: result.changes > 0 };
+      return { found: true, paid: false, deleted: result.changes > 0, stockDeducted };
     } catch (error) {
       db.exec('ROLLBACK');
       throw error;

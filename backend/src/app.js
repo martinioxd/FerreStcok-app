@@ -156,8 +156,15 @@ app.get('/checkout', (req, res) => {
     if (outcome.paid) {
       return res.status(409).json({ error: 'No se puede cancelar una venta ya pagada.' });
     }
-    logger.info('Venta cancelada y eliminada de la base de datos.', { transactionId });
-    return res.json({ cancelled: true, transaction_id: transactionId });
+    logger.info('Venta cancelada y eliminada de la base de datos.', {
+      transactionId,
+      stockDeducted: outcome.stockDeducted
+    });
+    return res.json({
+      cancelled: true,
+      transaction_id: transactionId,
+      stock_deducted: outcome.stockDeducted
+    });
   });
 
   app.get('/api/payments/:transactionId', (req, res) => {

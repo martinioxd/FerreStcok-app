@@ -92,6 +92,10 @@ public class HistoryViewModel extends AndroidViewModel {
         activeFilter.setValue(FILTER_ALL);
     }
 
+    public void cleanupNonPaidAndCancelledRecords() {
+        repository.cleanupNonPaidAndCancelledRecords();
+    }
+
     /**
      * Filtra para mostrar solo ENTRADAS.
      */

@@ -1,10 +1,14 @@
 package com.example.myapplication;
 
 import android.app.Application;
+import android.content.SharedPreferences;
 
 import com.example.myapplication.config.AppThemeManager;
+import com.example.myapplication.data.local.AppDatabase;
 import com.example.myapplication.data.repository.InventoryRepository;
 import com.example.myapplication.util.SessionManager;
+
+import java.util.concurrent.Executors;
 
 /**
  * Clase Application personalizada de la app.

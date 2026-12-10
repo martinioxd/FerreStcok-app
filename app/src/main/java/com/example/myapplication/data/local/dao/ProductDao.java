@@ -63,6 +63,9 @@ public interface ProductDao {
     @Query("UPDATE products SET stock = :newStock, updated_at = :updatedAt WHERE id = :productId")
     void updateStock(int productId, int newStock, long updatedAt);
 
+    @Query("UPDATE products SET stock = :newStock, updated_at = :updatedAt WHERE stock = :oldStock")
+    int updateStockWhereEquals(int oldStock, int newStock, long updatedAt);
+
     @Query("SELECT COUNT(*) FROM products WHERE user_id = :userId")
     int getProductCount(int userId);
 

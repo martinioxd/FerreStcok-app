@@ -71,6 +71,14 @@ public class HistoryActivity extends AppCompatActivity {
         observeMovements();
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (viewModel != null) {
+            viewModel.cleanupNonPaidAndCancelledRecords();
+        }
+    }
+
     private void initViews() {
         toolbar           = findViewById(R.id.toolbar_history);
         chipGroupFilter   = findViewById(R.id.chip_group_filter);

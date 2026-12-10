@@ -203,14 +203,14 @@ public class InventoryRepository {
                         break;
                     case MovementEntity.TYPE_SALIDA:
                     case MovementEntity.TYPE_MERMA:
-                        stockAfter = stockBefore - quantity;
-                        if (stockAfter < 0) {
+                        if (stockBefore < quantity) {
                             result.postValue(Resource.error(
                                 "Stock insuficiente. Stock actual: " + stockBefore +
                                 ", intentando restar: " + quantity, null
                             ));
                             return;
                         }
+                        stockAfter = Math.max(0, stockBefore - quantity);
                         break;
                     default:
                         result.postValue(Resource.error("Tipo de movimiento inválido: " + movementType, null));
@@ -280,13 +280,26 @@ public class InventoryRepository {
                         throw new IllegalArgumentException("Esta salida ya fue anulada.");
                     }
                     String notes = movement.getNotes();
-                    if (notes != null && notes.startsWith("Pago ")) {
-                        throw new IllegalArgumentException(
-                                "Esta salida está vinculada a Khipu. Anularla aquí no reembolsa el pago."
-                        );
-                    }
+                    boolean isKhipuMovement = "Venta Khipu".equalsIgnoreCase(movement.getUser())
+                            || (notes != null && (notes.startsWith("Pago ")
+                            || notes.toLowerCase(java.util.Locale.ROOT).contains("khipu")));
                     if (movement.getQuantity() <= 0) {
                         throw new IllegalArgumentException("La cantidad de la salida no es válida.");
+                    }
+
+                    long cancelledAt = System.currentTimeMillis();
+                    int deleted = movementDao.deleteMovementById(movementId, operationUserId);
+                    if (deleted != 1) {
+                        throw new IllegalArgumentException("Esta salida ya fue anulada.");
+                    }
+
+                    if (isKhipuMovement) {
+                        // Prohibido sumar o devolver stock al cancelar/eliminar una salida de Khipu.
+                        movement.setCancelled(true);
+                        movement.setCancelReason(normalizedReason);
+                        movement.setCancelledAt(cancelledAt);
+                        movementToSync[0] = movement;
+                        return;
                     }
 
                     ProductEntity product = productDao.getProductByIdSync(movement.getProductId());
@@ -301,17 +314,13 @@ public class InventoryRepository {
                         );
                     }
 
-                    long cancelledAt = System.currentTimeMillis();
-                    int deleted = movementDao.deleteMovementById(movementId, operationUserId);
-                    if (deleted != 1) {
-                        throw new IllegalArgumentException("Esta salida ya fue anulada.");
+                    if (movement.getStockBefore() > movement.getStockAfter()) {
+                        int restoredStock = product.getStock() + movement.getQuantity();
+                        product.setStock(restoredStock);
+                        product.setUpdatedAt(cancelledAt);
+                        productDao.updateStock(product.getId(), restoredStock, cancelledAt);
+                        productToSync[0] = product;
                     }
-
-                    int restoredStock = product.getStock() + movement.getQuantity();
-                    product.setStock(restoredStock);
-                    product.setUpdatedAt(cancelledAt);
-                    productDao.updateStock(product.getId(), restoredStock, cancelledAt);
-                    productToSync[0] = product;
 
                     movement.setCancelled(true);
                     movement.setCancelReason(normalizedReason);
@@ -709,6 +718,13 @@ public class InventoryRepository {
     // Consultan datos (movimientos)
     public LiveData<List<MovementEntity>> getAllMovements() {
         return movementDao.getAllMovements(currentUserId);
+    }
+
+    public void cleanupNonPaidAndCancelledRecords() {
+        dbExecutor.execute(() -> {
+            database.paymentDao().deleteAllCancelledPayments();
+            movementDao.deleteAllCancelledMovements();
+        });
     }
 
     public LiveData<List<MovementEntity>> getMovementsByProduct(int productId) {

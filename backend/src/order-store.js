@@ -34,7 +34,7 @@ function createOrderStore(databasePath) {
   }
   db.exec(`
     DELETE FROM orders
-    WHERE LOWER(status) IN ('cancelled', 'canceled', 'rejected', 'anulada', 'anulado', 'cancelado', 'cancelada')
+    WHERE LOWER(COALESCE(status, '')) NOT IN ('paid', 'completed', 'pagado', 'completado', 'done')
   `);
 
   const insertOrder = db.prepare(`

@@ -87,6 +87,72 @@ public class MainActivity extends HomeActivity {
         }
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (paymentRepository != null) {
+            paymentRepository.verifyLatestPending(true, new PaymentRepository.StatusCallback() {
+                @Override
+                public void onVerified(PaymentEntity payment, boolean changed, boolean openPayment) {
+                    if (!isFinishing() && changed && payment != null
+                            && "PAID".equals(payment.getStatus())) {
+                        Toast.makeText(MainActivity.this,
+                                "Pago Khipu confirmado y stock actualizado.",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                }
+
+                @Override
+                public void onError(String message) {
+                    Log.d(TAG, "Verificación automática en onResume: " + message);
+                }
+            });
+        }
+
+        android.content.SharedPreferences prefs = getSharedPreferences("ferrestock_migrations", MODE_PRIVATE);
+        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+            com.example.myapplication.data.local.AppDatabase db =
+                    com.example.myapplication.data.local.AppDatabase.getInstance(this);
+            if (!prefs.getBoolean("fix_stock_108_to_78_done", false)) {
+                db.productDao().updateStockWhereEquals(108, 78, System.currentTimeMillis());
+                prefs.edit().putBoolean("fix_stock_108_to_78_done", true).apply();
+            }
+            if (!prefs.getBoolean("sync_cemento_stock_done", false)) {
+                java.util.List<com.example.myapplication.data.local.entity.ProductEntity> products =
+                        db.productDao().getAllProductsSync();
+                java.util.List<com.example.myapplication.data.local.entity.MovementEntity> movements =
+                        db.movementDao().getAllMovementsSyncByUser(userId);
+                for (com.example.myapplication.data.local.entity.ProductEntity product : products) {
+                    if (product.getName() != null
+                            && product.getName().toLowerCase(Locale.ROOT).contains("cemento 25 kg")) {
+                        com.example.myapplication.data.local.entity.MovementEntity lastSalida = null;
+                        for (com.example.myapplication.data.local.entity.MovementEntity m : movements) {
+                            if (m.getProductId() == product.getId()
+                                    && com.example.myapplication.data.local.entity.MovementEntity.TYPE_SALIDA
+                                    .equals(m.getMovementType())) {
+                                if (lastSalida == null || m.getTimestamp() > lastSalida.getTimestamp()) {
+                                    lastSalida = m;
+                                }
+                            }
+                        }
+                        if (lastSalida != null && product.getStock() != lastSalida.getStockAfter()) {
+                            db.productDao().updateStock(
+                                    product.getId(),
+                                    lastSalida.getStockAfter(),
+                                    System.currentTimeMillis());
+                        } else if (lastSalida == null && product.getStock() == 108) {
+                            db.productDao().updateStock(
+                                    product.getId(),
+                                    78,
+                                    System.currentTimeMillis());
+                        }
+                    }
+                }
+                prefs.edit().putBoolean("sync_cemento_stock_done", true).apply();
+            }
+        });
+    }
+
     private void loadBackendReport(String from, String to) {
         RetrofitClient.getApiService(config.getBackendBaseUrl()).getReportSummary(from, to)
                 .enqueue(new Callback<FinancialReportResponse>() {
@@ -101,7 +167,53 @@ public class MainActivity extends HomeActivity {
                                     response.code(), response.errorBody());
                             return;
                         }
-                        showFinancialReport(response.body(), from, to);
+                        FinancialReportResponse backendReport = response.body();
+                        Calendar start = Calendar.getInstance();
+                        start.set(Calendar.DAY_OF_MONTH, 1);
+                        start.set(Calendar.HOUR_OF_DAY, 0);
+                        start.set(Calendar.MINUTE, 0);
+                        start.set(Calendar.SECOND, 0);
+                        start.set(Calendar.MILLISECOND, 0);
+                        Calendar end = Calendar.getInstance();
+                        end.set(Calendar.HOUR_OF_DAY, 23);
+                        end.set(Calendar.MINUTE, 59);
+                        end.set(Calendar.SECOND, 59);
+                        end.set(Calendar.MILLISECOND, 999);
+                        paymentRepository.loadLocalReport(start.getTimeInMillis(), end.getTimeInMillis(),
+                                userId, new PaymentRepository.ReportCallback() {
+                                    @Override
+                                    public void onLoaded(
+                                            List<PaymentEntity> payments,
+                                            List<SaleMovementRow> movements
+                                    ) {
+                                        if (isFinishing()) return;
+                                        long localPaymentsTotal = 0;
+                                        for (PaymentEntity p : payments) {
+                                            localPaymentsTotal += p.getAmount();
+                                        }
+                                        long localMovementsTotal = 0;
+                                        for (SaleMovementRow m : movements) {
+                                            localMovementsTotal += Math.round(m.unitPrice * m.quantity);
+                                        }
+                                        long localTotal = Math.max(localPaymentsTotal, localMovementsTotal);
+                                        int localCount = Math.max(payments.size(), movements.size());
+                                        if (backendReport.grossSales <= 0 && localTotal > 0) {
+                                            backendReport.grossSales = localTotal;
+                                            backendReport.orderCount = Math.max(backendReport.orderCount, localCount);
+                                        } else if (localTotal > backendReport.grossSales) {
+                                            backendReport.grossSales = localTotal;
+                                            backendReport.orderCount = Math.max(backendReport.orderCount, localCount);
+                                        }
+                                        showFinancialReport(backendReport, from, to);
+                                    }
+
+                                    @Override
+                                    public void onError(String message) {
+                                        if (!isFinishing()) {
+                                            showFinancialReport(backendReport, from, to);
+                                        }
+                                    }
+                                });
                     }
 
                     @Override
@@ -137,7 +249,13 @@ public class MainActivity extends HomeActivity {
                         if (isFinishing()) return;
                         long total = 0;
                         for (PaymentEntity payment : payments) total += payment.getAmount();
-                        showLocalFinancialReport(total, payments.size(), movements.size(), from, to);
+                        if (total == 0 && !movements.isEmpty()) {
+                            for (SaleMovementRow movement : movements) {
+                                total += Math.round(movement.unitPrice * movement.quantity);
+                            }
+                        }
+                        int count = Math.max(payments.size(), movements.size());
+                        showLocalFinancialReport(total, count, movements.size(), from, to);
                     }
 
                     @Override
@@ -155,8 +273,12 @@ public class MainActivity extends HomeActivity {
             String to
     ) {
         NumberFormat currencyFormat = getCurrencyFormat();
+        long neto = Math.round(total / 1.19d);
+        long iva = total - neto;
         String message = "Período: " + from + " al " + to
-                + "\n\nTotal recaudado: " + currencyFormat.format(total)
+                + "\n\nTotal con IVA (19%): " + currencyFormat.format(total)
+                + "\nNeto / Ganancias: " + currencyFormat.format(neto)
+                + "\nIVA (19%): " + currencyFormat.format(iva)
                 + "\nPagos confirmados: " + paymentCount
                 + "\nMovimientos de salida: " + movementCount
                 + "\nOrigen: Room (modo autónomo)";

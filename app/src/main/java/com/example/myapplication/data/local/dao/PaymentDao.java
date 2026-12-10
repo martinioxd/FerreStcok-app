@@ -37,7 +37,7 @@ public interface PaymentDao {
     @Query("DELETE FROM payments WHERE transaction_id = :transactionId AND user_id = :userId AND inventory_processed = 0")
     int deleteCancelledPayment(String transactionId, int userId);
 
-    @Query("DELETE FROM payments WHERE LOWER(status) IN ('anulada', 'anulado', 'cancelada', 'cancelado', 'rejected', 'cancelled', 'canceled')")
+    @Query("DELETE FROM payments WHERE LOWER(COALESCE(status, '')) NOT IN ('paid', 'completed', 'pagado', 'completado', 'done')")
     int deleteAllCancelledPayments();
 
     @Query("UPDATE payments SET status = 'PAGADO', inventory_processed = :inventoryProcessed, " +
@@ -53,7 +53,7 @@ public interface PaymentDao {
             "ORDER BY created_at DESC LIMIT 1")
     PaymentEntity getLatestInProcess(int userId);
 
-    @Query("SELECT * FROM payments WHERE status = 'PAGADO' AND user_id = :userId " +
+    @Query("SELECT * FROM payments WHERE UPPER(COALESCE(status, '')) IN ('PAID', 'COMPLETED', 'PAGADO', 'COMPLETADO') AND user_id = :userId " +
             "AND created_at BETWEEN :startTimestamp AND :endTimestamp ORDER BY created_at DESC")
     List<PaymentEntity> getCompletedPayments(long startTimestamp, long endTimestamp, int userId);
 

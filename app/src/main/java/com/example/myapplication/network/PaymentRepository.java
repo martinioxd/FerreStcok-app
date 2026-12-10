@@ -361,7 +361,7 @@ public final class PaymentRepository {
                         && product.getStock() >= current.getQuantity();
                 if (inventoryProcessed) {
                     int stockBefore = product.getStock();
-                    int stockAfter = stockBefore - current.getQuantity();
+                    int stockAfter = Math.max(0, stockBefore - current.getQuantity());
                     productDao.updateStock(product.getId(), stockAfter, updatedAt);
 
                     MovementEntity movement = new MovementEntity();

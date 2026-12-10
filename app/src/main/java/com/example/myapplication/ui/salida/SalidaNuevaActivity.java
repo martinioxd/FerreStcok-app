@@ -112,14 +112,14 @@ public class SalidaNuevaActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        verifyLatestPendingPayment(false);
+        verifyLatestPendingPayment(false, false);
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        verifyLatestPendingPayment(false);
+        verifyLatestPendingPayment(false, false);
     }
 
     // ─── Inicialización ──────────────────────────────────────────────────────
@@ -503,7 +503,7 @@ public class SalidaNuevaActivity extends AppCompatActivity {
     }
 
     private void consultSavedPayment() {
-        verifyLatestPendingPayment(false);
+        verifyLatestPendingPayment(false, true);
     }
 
     private void updatePendingCancellationVisibility() {
@@ -527,12 +527,12 @@ public class SalidaNuevaActivity extends AppCompatActivity {
                 .show();
     }
 
-    private void verifyLatestPendingPayment(boolean showPendingMessage) {
+    private void verifyLatestPendingPayment(boolean syncQueuedPayment, boolean showFeedback) {
         if (paymentRepository == null || checkingPayment)
             return;
         checkingPayment = true;
         btnConsultarPago.setEnabled(false);
-        paymentRepository.verifyLatestPending(showPendingMessage,
+        paymentRepository.verifyLatestPending(syncQueuedPayment,
                 new PaymentRepository.StatusCallback() {
                     @Override
                     public void onVerified(PaymentEntity payment, boolean changed, boolean openPayment) {
@@ -544,7 +544,7 @@ public class SalidaNuevaActivity extends AppCompatActivity {
                             return;
                         }
                         if (payment == null) {
-                            if (showPendingMessage) {
+                            if (showFeedback) {
                                 Snackbar.make(btnConsultarPago, "No hay pagos pendientes para consultar.",
                                         Snackbar.LENGTH_LONG).show();
                             }
@@ -560,7 +560,7 @@ public class SalidaNuevaActivity extends AppCompatActivity {
                             }
                             showPaymentReceipt(payment);
                             updatePendingCancellationVisibility();
-                        } else if (showPendingMessage) {
+                        } else if (showFeedback) {
                             Snackbar.make(btnConsultarPago, "El pago continúa pendiente en Khipu.",
                                     Snackbar.LENGTH_LONG).show();
                         }

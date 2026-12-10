@@ -42,7 +42,7 @@ public class InventoryRepository {
     private static volatile InventoryRepository instance;
 
     private final AppDatabase database;
-    private final ProductDao  productDao;
+    private final ProductDao productDao;
     private final MovementDao movementDao;
     private final OpenFoodFactsApi openFoodFactsApi;
     private final OpenFoodFactsApi openProductsFactsApi;
@@ -62,20 +62,19 @@ public class InventoryRepository {
     private InventoryRepository(Context context, int userId, String firebaseUid) {
         AppDatabase database = AppDatabase.getInstance(context);
         this.database = database;
-        this.productDao       = database.productDao();
-        this.movementDao      = database.movementDao();
+        this.productDao = database.productDao();
+        this.movementDao = database.movementDao();
         this.openFoodFactsApi = RetrofitClient.getInstance().getOpenFoodFactsApi();
         this.openProductsFactsApi = RetrofitClient.getInstance().getOpenProductsFactsApi();
         this.openBeautyFactsApi = RetrofitClient.getInstance().getOpenBeautyFactsApi();
-        this.dbExecutor       = Executors.newFixedThreadPool(4);
-        this.syncManager      = MariaDbSyncManager.getInstance();
-        this.currentUserId    = userId;
+        this.dbExecutor = Executors.newFixedThreadPool(4);
+        this.syncManager = MariaDbSyncManager.getInstance();
+        this.currentUserId = userId;
         this.currentFirebaseUid = firebaseUid != null ? firebaseUid : "";
         this.usersRootRef = FirebaseDatabase.getInstance().getReference("users");
 
         refreshFirebaseReferences();
 
-        // Mantener sincronización antigua por compatibilidad (puede retirarse si ya no usas MariaDB).
         this.syncManager.syncFromMariaDb(this.productDao, this.movementDao);
     }
 
@@ -107,7 +106,6 @@ public class InventoryRepository {
         return firebaseSyncState;
     }
 
-    // Consultan datos
     public LiveData<List<ProductEntity>> getAllProducts() {
         return productDao.getAllProducts(currentUserId);
     }
@@ -128,7 +126,6 @@ public class InventoryRepository {
         return productDao.getLowStockProducts(ProductEntity.LOW_STOCK_THRESHOLD, currentUserId);
     }
 
-    // Guardan datos
     public LiveData<Long> insertProduct(ProductEntity product) {
         MutableLiveData<Long> resultId = new MutableLiveData<>();
         dbExecutor.execute(() -> {
@@ -158,7 +155,6 @@ public class InventoryRepository {
         });
     }
 
-    // Eliminan datos
     public void deleteProduct(ProductEntity product) {
         dbExecutor.execute(() -> {
             String remoteId = product.getRemoteId();
@@ -175,14 +171,12 @@ public class InventoryRepository {
         });
     }
 
-    // Guardan datos (stock + movimiento)
     public LiveData<Resource<Void>> registerMovement(
             int productId,
             int quantity,
             String movementType,
             String user,
-            String notes
-    ) {
+            String notes) {
         MutableLiveData<Resource<Void>> result = new MutableLiveData<>();
         result.postValue(Resource.loading());
 
@@ -205,9 +199,9 @@ public class InventoryRepository {
                     case MovementEntity.TYPE_MERMA:
                         if (stockBefore < quantity) {
                             result.postValue(Resource.error(
-                                "Stock insuficiente. Stock actual: " + stockBefore +
-                                ", intentando restar: " + quantity, null
-                            ));
+                                    "Stock insuficiente. Stock actual: " + stockBefore +
+                                            ", intentando restar: " + quantity,
+                                    null));
                             return;
                         }
                         stockAfter = Math.max(0, stockBefore - quantity);
@@ -236,9 +230,8 @@ public class InventoryRepository {
                 }
 
                 Log.d(TAG, String.format(
-                    "Movimiento registrado — Tipo: %s | Producto: %s | %d → %d",
-                    movementType, product.getName(), stockBefore, stockAfter
-                ));
+                        "Movimiento registrado — Tipo: %s | Producto: %s | %d → %d",
+                        movementType, product.getName(), stockBefore, stockAfter));
 
                 if (movementId > 0) {
                     writeMovementToCloud(movement, product);
@@ -270,8 +263,7 @@ public class InventoryRepository {
                 }
 
                 database.runInTransaction(() -> {
-                    MovementEntity movement =
-                            movementDao.getMovementByIdSync(movementId, operationUserId);
+                    MovementEntity movement = movementDao.getMovementByIdSync(movementId, operationUserId);
                     if (movement == null
                             || !MovementEntity.TYPE_SALIDA.equals(movement.getMovementType())) {
                         throw new IllegalArgumentException("La salida ya no está disponible.");
@@ -282,7 +274,7 @@ public class InventoryRepository {
                     String notes = movement.getNotes();
                     boolean isKhipuMovement = "Venta Khipu".equalsIgnoreCase(movement.getUser())
                             || (notes != null && (notes.startsWith("Pago ")
-                            || notes.toLowerCase(java.util.Locale.ROOT).contains("khipu")));
+                                    || notes.toLowerCase(java.util.Locale.ROOT).contains("khipu")));
                     if (movement.getQuantity() <= 0) {
                         throw new IllegalArgumentException("La cantidad de la salida no es válida.");
                     }
@@ -294,7 +286,6 @@ public class InventoryRepository {
                     }
 
                     if (isKhipuMovement) {
-                        // Prohibido sumar o devolver stock al cancelar/eliminar una salida de Khipu.
                         movement.setCancelled(true);
                         movement.setCancelReason(normalizedReason);
                         movement.setCancelledAt(cancelledAt);
@@ -305,17 +296,18 @@ public class InventoryRepository {
                     ProductEntity product = productDao.getProductByIdSync(movement.getProductId());
                     if (product == null || product.getUserId() != operationUserId) {
                         throw new IllegalArgumentException(
-                                "No se encontró el producto asociado a esta salida."
-                        );
+                                "No se encontró el producto asociado a esta salida.");
                     }
                     if (product.getStock() > Integer.MAX_VALUE - movement.getQuantity()) {
                         throw new IllegalArgumentException(
-                                "No se puede reponer la salida: el stock excedería el máximo permitido."
-                        );
+                                "No se puede reponer la salida: el stock excedería el máximo permitido.");
                     }
 
-                    if (movement.getStockBefore() > movement.getStockAfter()) {
-                        int restoredStock = product.getStock() + movement.getQuantity();
+                    if (movement.getStockBefore() > movement.getStockAfter()
+                            && product.getStock() < movement.getStockBefore()) {
+                        int restoredStock = Math.min(
+                                movement.getStockBefore(),
+                                product.getStock() + movement.getQuantity());
                         product.setStock(restoredStock);
                         product.setUpdatedAt(cancelledAt);
                         productDao.updateStock(product.getId(), restoredStock, cancelledAt);
@@ -352,7 +344,8 @@ public class InventoryRepository {
     }
 
     private void writeProductToCloud(ProductEntity product) {
-        if (userProductsRef == null) return;
+        if (userProductsRef == null || product == null)
+            return;
 
         String remoteId = product.getRemoteId();
         if (remoteId == null || remoteId.trim().isEmpty()) {
@@ -390,7 +383,8 @@ public class InventoryRepository {
     }
 
     private void writeMovementToCloud(MovementEntity movement, ProductEntity product) {
-        if (userMovementsRef == null) return;
+        if (userMovementsRef == null)
+            return;
 
         String movementRemoteId = movement.getRemoteId();
         if (movementRemoteId == null || movementRemoteId.trim().isEmpty()) {
@@ -432,9 +426,9 @@ public class InventoryRepository {
 
     private void writeMovementCancellationToCloud(
             MovementEntity movement,
-            ProductEntity product
-    ) {
-        if (userMovementsRef == null || movement == null || product == null) return;
+            ProductEntity product) {
+        if (userMovementsRef == null || movement == null || product == null)
+            return;
 
         Map<String, Object> cancellation = new HashMap<>();
         cancellation.put("isCancelled", true);
@@ -452,12 +446,12 @@ public class InventoryRepository {
                     @Override
                     public void onDataChange(DataSnapshot snapshot) {
                         String productName = movement.getProductName() == null
-                                ? "" : movement.getProductName();
+                                ? ""
+                                : movement.getProductName();
 
                         DataSnapshot fallbackMatch = null;
                         for (DataSnapshot child : snapshot.getChildren()) {
-                            String productRemoteId =
-                                    getStringValue(child, "productRemoteId", "");
+                            String productRemoteId = getStringValue(child, "productRemoteId", "");
                             boolean sameProduct = productRemoteId.isEmpty()
                                     ? productName.equals(getStringValue(
                                             child, "productName", ""))
@@ -473,22 +467,21 @@ public class InventoryRepository {
                                     String remoteId = child.getKey();
                                     if (remoteId != null) {
                                         dbExecutor.execute(() -> movementDao.updateRemoteId(
-                                                movement.getId(), remoteId
-                                        ));
+                                                movement.getId(), remoteId));
                                     }
                                     child.getRef().updateChildren(cancellation,
                                             (error, ref) -> logCancellationSyncError(error));
                                     return;
                                 }
-                                if (fallbackMatch == null) fallbackMatch = child;
+                                if (fallbackMatch == null)
+                                    fallbackMatch = child;
                             }
                         }
                         if (fallbackMatch != null) {
                             String remoteId = fallbackMatch.getKey();
                             if (remoteId != null) {
                                 dbExecutor.execute(() -> movementDao.updateRemoteId(
-                                        movement.getId(), remoteId
-                                ));
+                                        movement.getId(), remoteId));
                             }
                             fallbackMatch.getRef().updateChildren(cancellation,
                                     (error, ref) -> logCancellationSyncError(error));
@@ -512,8 +505,10 @@ public class InventoryRepository {
     }
 
     private void syncFromFirebaseUserData() {
-        if (userProductsRef == null || userMovementsRef == null) return;
-        if (!firebaseSyncInProgress.compareAndSet(false, true)) return;
+        if (userProductsRef == null || userMovementsRef == null)
+            return;
+        if (!firebaseSyncInProgress.compareAndSet(false, true))
+            return;
         firebaseSyncState.postValue(true);
 
         final DatabaseReference productsRef = userProductsRef;
@@ -528,7 +523,8 @@ public class InventoryRepository {
                         for (DataSnapshot child : snapshot.getChildren()) {
                             try {
                                 String remoteId = child.getKey();
-                                if (remoteId == null || remoteId.trim().isEmpty()) continue;
+                                if (remoteId == null || remoteId.trim().isEmpty())
+                                    continue;
 
                                 ProductEntity existing = productDao.getProductByRemoteIdSync(remoteId);
                                 ProductEntity product = existing != null ? existing : new ProductEntity();
@@ -582,40 +578,34 @@ public class InventoryRepository {
                         for (DataSnapshot child : snapshot.getChildren()) {
                             try {
                                 String productRemoteId = getStringValue(child, "productRemoteId", "");
-                                if (productRemoteId.trim().isEmpty()) continue;
+                                if (productRemoteId.trim().isEmpty())
+                                    continue;
 
                                 ProductEntity localProduct = productDao.getProductByRemoteIdSync(productRemoteId);
-                                if (localProduct == null) continue;
+                                if (localProduct == null)
+                                    continue;
 
                                 long timestamp = getLongValue(child, "timestamp", 0L);
                                 String productName = getStringValue(child, "productName", localProduct.getName());
-                                String movementType = getStringValue(child, "movementType", MovementEntity.TYPE_ENTRADA);
+                                String movementType = getStringValue(child, "movementType",
+                                        MovementEntity.TYPE_ENTRADA);
                                 int quantity = getIntValue(child, "quantity", 0);
 
-                                MovementEntity existingMovement =
-                                        movementDao.getMovementByFingerprint(
-                                                syncUserId, timestamp, productName,
-                                                movementType, quantity
-                                        );
-                                boolean cancelled = getBooleanValue(
-                                        child, "isCancelled", false
-                                );
-                                String cancelReason = getStringValue(
-                                        child, "cancelReason", ""
-                                );
+                                MovementEntity existingMovement = movementDao.getMovementByFingerprint(
+                                        syncUserId, timestamp, productName,
+                                        movementType, quantity);
+                                boolean cancelled = getBooleanValue(child, "isCancelled", false);
+                                String cancelReason = getStringValue(child, "cancelReason", "");
                                 long cancelledAt = getLongValue(child, "cancelledAt", 0L);
                                 if (existingMovement != null) {
                                     if (existingMovement.getRemoteId() == null
                                             || existingMovement.getRemoteId().trim().isEmpty()) {
-                                        movementDao.updateRemoteId(
-                                                existingMovement.getId(), child.getKey()
-                                        );
+                                        movementDao.updateRemoteId(existingMovement.getId(), child.getKey());
                                     }
                                     if (cancelled && !existingMovement.isCancelled()) {
                                         movementDao.updateCancellationFromCloud(
                                                 existingMovement.getId(), syncUserId, true,
-                                                cancelReason, cancelledAt
-                                        );
+                                                cancelReason, cancelledAt);
                                     }
                                     continue;
                                 }
@@ -660,88 +650,77 @@ public class InventoryRepository {
         firebaseSyncState.postValue(false);
     }
 
-    private String getStringValue(DataSnapshot snapshot, String key, String fallback) {
-        Object value = snapshot.child(key).getValue();
-        if (value == null) return fallback;
-        String stringValue = String.valueOf(value);
-        return stringValue.trim().isEmpty() ? fallback : stringValue;
-    }
-
-    private int getIntValue(DataSnapshot snapshot, String key, int fallback) {
-        Object value = snapshot.child(key).getValue();
-        if (value instanceof Number) {
-            return ((Number) value).intValue();
-        }
-        try {
-            return Integer.parseInt(String.valueOf(value));
-        } catch (Exception ignored) {
-            return fallback;
-        }
-    }
-
-    private long getLongValue(DataSnapshot snapshot, String key, long fallback) {
-        Object value = snapshot.child(key).getValue();
-        if (value instanceof Number) {
-            return ((Number) value).longValue();
-        }
-        try {
-            return Long.parseLong(String.valueOf(value));
-        } catch (Exception ignored) {
-            return fallback;
-        }
-    }
-
-    private double getDoubleValue(DataSnapshot snapshot, String key, double fallback) {
-        Object value = snapshot.child(key).getValue();
-        if (value instanceof Number) {
-            return ((Number) value).doubleValue();
-        }
-        try {
-            return Double.parseDouble(String.valueOf(value));
-        } catch (Exception ignored) {
-            return fallback;
-        }
-    }
-
-    private boolean getBooleanValue(DataSnapshot snapshot, String key, boolean fallback) {
-        Object value = snapshot.child(key).getValue();
-        if (value instanceof Boolean) {
-            return (Boolean) value;
-        }
-        if (value == null) return fallback;
-        String normalized = String.valueOf(value).trim().toLowerCase();
-        if ("true".equals(normalized) || "1".equals(normalized)) return true;
-        if ("false".equals(normalized) || "0".equals(normalized)) return false;
-        return fallback;
-    }
-
-    // Consultan datos (movimientos)
     public LiveData<List<MovementEntity>> getAllMovements() {
         return movementDao.getAllMovements(currentUserId);
-    }
-
-    public void cleanupNonPaidAndCancelledRecords() {
-        dbExecutor.execute(() -> {
-            database.paymentDao().deleteAllCancelledPayments();
-            movementDao.deleteAllCancelledMovements();
-        });
-    }
-
-    public LiveData<List<MovementEntity>> getMovementsByProduct(int productId) {
-        return movementDao.getMovementsByProduct(productId, currentUserId);
     }
 
     public LiveData<List<MovementEntity>> getMovementsByType(String type) {
         return movementDao.getMovementsByType(type, currentUserId);
     }
 
-    public LiveData<List<MovementEntity>> getMovementsByDateRange(
-            long startTimestamp, long endTimestamp
-    ) {
-        return movementDao.getMovementsByDateRange(startTimestamp, endTimestamp, currentUserId);
+    public LiveData<List<MovementEntity>> getMovementsByProduct(int productId) {
+        return movementDao.getMovementsByProduct(productId, currentUserId);
     }
 
-    // Consultan datos (API externa)
+    public void lookupBarcode(String barcode, BarcodeLookupCallback callback) {
+        if (barcode == null || barcode.trim().isEmpty()) {
+            callback.onNotFound();
+            return;
+        }
+        String cleanBarcode = barcode.trim();
+        dbExecutor.execute(() -> {
+            ProductEntity local = productDao.getProductByBarcodeSync(cleanBarcode);
+            if (local != null) {
+                callback.onLocalFound(local);
+                return;
+            }
+            fetchFromBarcodeApis(cleanBarcode, 0, callback);
+        });
+    }
+
+    private void fetchFromBarcodeApis(
+            String barcode,
+            int apiIndex,
+            BarcodeLookupCallback callback) {
+        OpenFoodFactsApi[] apis = {
+                openProductsFactsApi,
+                openFoodFactsApi,
+                openBeautyFactsApi
+        };
+        if (apiIndex >= apis.length) {
+            callback.onNotFound();
+            return;
+        }
+        apis[apiIndex].getProductByBarcode(barcode).enqueue(new Callback<OpenFoodFactsResponse>() {
+            @Override
+            public void onResponse(
+                    Call<OpenFoodFactsResponse> call,
+                    Response<OpenFoodFactsResponse> response) {
+                if (response.isSuccessful() && response.body() != null
+                        && response.body().getStatus() == 1
+                        && response.body().getProduct() != null) {
+                    callback.onRemoteFound(response.body().getProduct());
+                    return;
+                }
+                fetchFromBarcodeApis(barcode, apiIndex + 1, callback);
+            }
+
+            @Override
+            public void onFailure(Call<OpenFoodFactsResponse> call, Throwable t) {
+                Log.w(TAG, "Error consultando catálogo externo: " + t.getMessage());
+                fetchFromBarcodeApis(barcode, apiIndex + 1, callback);
+            }
+        });
+    }
+
+    public interface BarcodeLookupCallback {
+        void onLocalFound(ProductEntity product);
+
+        void onRemoteFound(OpenFoodFactsResponse.Product product);
+
+        void onNotFound();
+    }
+
     public LiveData<Resource<OpenFoodFactsResponse>> fetchProductByBarcode(
             String barcode,
             String category
@@ -858,5 +837,82 @@ public class InventoryRepository {
                     : "Producto no encontrado en los catálogos. Completa los datos y agrega una imagen.";
             result.postValue(Resource.error(message, null));
         }
+    }
+
+    public void cleanupNonPaidAndCancelledRecords() {
+        dbExecutor.execute(() -> {
+            database.paymentDao().deleteAllCancelledPayments();
+            movementDao.deleteAllCancelledMovements();
+        });
+    }
+
+    public LiveData<List<MovementEntity>> getMovementsByDateRange(
+            long startTimestamp, long endTimestamp
+    ) {
+        return movementDao.getMovementsByDateRange(startTimestamp, endTimestamp, currentUserId);
+    }
+
+    private String getStringValue(DataSnapshot snapshot, String key, String fallback) {
+        Object value = snapshot.child(key).getValue();
+        if (value == null)
+            return fallback;
+        String text = String.valueOf(value).trim();
+        return text.isEmpty() ? fallback : text;
+    }
+
+    private int getIntValue(DataSnapshot snapshot, String key, int fallback) {
+        Object value = snapshot.child(key).getValue();
+        if (value instanceof Number) {
+            return ((Number) value).intValue();
+        }
+        if (value != null) {
+            try {
+                return Integer.parseInt(String.valueOf(value).trim());
+            } catch (NumberFormatException ignored) {
+                return fallback;
+            }
+        }
+        return fallback;
+    }
+
+    private long getLongValue(DataSnapshot snapshot, String key, long fallback) {
+        Object value = snapshot.child(key).getValue();
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        if (value != null) {
+            try {
+                return Long.parseLong(String.valueOf(value).trim());
+            } catch (NumberFormatException ignored) {
+                return fallback;
+            }
+        }
+        return fallback;
+    }
+
+    private double getDoubleValue(DataSnapshot snapshot, String key, double fallback) {
+        Object value = snapshot.child(key).getValue();
+        if (value instanceof Number) {
+            return ((Number) value).doubleValue();
+        }
+        if (value != null) {
+            try {
+                return Double.parseDouble(String.valueOf(value).trim());
+            } catch (NumberFormatException ignored) {
+                return fallback;
+            }
+        }
+        return fallback;
+    }
+
+    private boolean getBooleanValue(DataSnapshot snapshot, String key, boolean fallback) {
+        Object value = snapshot.child(key).getValue();
+        if (value instanceof Boolean) {
+            return (Boolean) value;
+        }
+        if (value != null) {
+            return Boolean.parseBoolean(String.valueOf(value).trim());
+        }
+        return fallback;
     }
 }

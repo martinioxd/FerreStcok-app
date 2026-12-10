@@ -49,6 +49,7 @@ public final class PaymentRepository {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final DatabaseReference firebasePayments;
+    private final DatabaseReference firebaseProducts;
 
     public PaymentRepository(Context context, int userId, String firebaseUid) {
         Context appContext = context.getApplicationContext();
@@ -63,6 +64,10 @@ public final class PaymentRepository {
                 ? null
                 : FirebaseDatabase.getInstance().getReference("users")
                         .child(this.firebaseUid).child("payments");
+        firebaseProducts = this.firebaseUid.isEmpty()
+                ? null
+                : FirebaseDatabase.getInstance().getReference("users")
+                        .child(this.firebaseUid).child("products");
     }
 
     public void createPayment(
@@ -363,6 +368,24 @@ public final class PaymentRepository {
                     int stockBefore = product.getStock();
                     int stockAfter = Math.max(0, stockBefore - current.getQuantity());
                     productDao.updateStock(product.getId(), stockAfter, updatedAt);
+
+                    if (!firebaseUid.isEmpty() && firebaseProducts != null) {
+                        String remoteId = product.getRemoteId();
+                        if (remoteId == null || remoteId.trim().isEmpty()) {
+                            remoteId = String.valueOf(product.getId());
+                        }
+                        Map<String, Object> stockPayload = new HashMap<>();
+                        stockPayload.put("stock", stockAfter);
+                        stockPayload.put("updatedAt", updatedAt);
+                        firebaseProducts.child(remoteId).updateChildren(stockPayload,
+                                (error, ref) -> {
+                                    if (error != null) {
+                                        Log.e(TAG,
+                                                "No se pudo sincronizar el stock del producto con Firebase.",
+                                                error.toException());
+                                    }
+                                });
+                    }
 
                     MovementEntity movement = new MovementEntity();
                     movement.setProductId(product.getId());

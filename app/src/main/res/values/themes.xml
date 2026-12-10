@@ -1,0 +1,39 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Tema principal Material Design 3 -->
+    <style name="Theme.MyApplication" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <!-- Colores primarios -->
+        <item name="colorPrimary">@color/md_primary</item>
+        <item name="colorPrimaryVariant">@color/md_on_primary_container</item>
+        <item name="colorOnPrimary">@color/md_on_primary</item>
+        <!-- Colores secundarios -->
+        <item name="colorSecondary">@color/md_secondary</item>
+        <item name="colorSecondaryVariant">@color/md_on_secondary_container</item>
+        <item name="colorOnSecondary">@color/md_on_secondary</item>
+        <!-- Superficie y fondo -->
+        <item name="android:colorBackground">@color/md_background</item>
+        <item name="colorSurface">@color/md_surface</item>
+        <item name="colorOnSurface">@color/md_on_surface</item>
+        <!-- Error -->
+        <item name="colorError">@color/md_error</item>
+        <item name="colorOnError">@color/md_on_error</item>
+        <!-- Barra de estado -->
+        <item name="android:statusBarColor">@color/md_primary</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="23">false</item>
+        <!-- Elevación de las tarjetas -->
+        <item name="cardCornerRadius">12dp</item>
+        <!-- Tipografía base -->
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <!-- Estilo para texto de stock en alerta -->
+    <style name="StockWarning" parent="Widget.MaterialComponents.TextView">
+        <item name="android:textColor">@color/stock_warning</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- Estilo para texto de stock normal -->
+    <style name="StockOk" parent="Widget.MaterialComponents.TextView">
+        <item name="android:textColor">@color/stock_ok</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+</resources>

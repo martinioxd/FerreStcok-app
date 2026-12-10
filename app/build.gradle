@@ -1,0 +1,151 @@
+plugins {
+   id 'com.android.application'
+    id 'com.google.gms.google-services'
+}
+
+def khipuApiKey = providers.gradleProperty("khipuApiKey")
+        .orElse(providers.environmentVariable("KHIPU_API_KEY"))
+        .getOrElse("")
+def escapedKhipuApiKey = khipuApiKey.replace("\\", "\\\\").replace("\"", "\\\"")
+
+def backendBaseUrl = providers.gradleProperty("backendBaseUrl")
+        .orElse(providers.environmentVariable("BACKEND_BASE_URL"))
+        .getOrElse("https://ferrestock-backend.onrender.com/")
+def escapedBackendBaseUrl = backendBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+
+def mariadbHost = providers.gradleProperty("mariadbHost")
+        .orElse(providers.environmentVariable("MARIADB_HOST"))
+        .getOrElse("")
+def escapedMariadbHost = mariadbHost.replace("\\", "\\\\").replace("\"", "\\\"")
+
+def mariadbPort = providers.gradleProperty("mariadbPort")
+        .orElse(providers.environmentVariable("MARIADB_PORT"))
+        .getOrElse("3306")
+
+def mariadbDatabase = providers.gradleProperty("mariadbDatabase")
+        .orElse(providers.environmentVariable("MARIADB_DATABASE"))
+        .getOrElse("")
+def escapedMariadbDatabase = mariadbDatabase.replace("\\", "\\\\").replace("\"", "\\\"")
+
+def mariadbUsername = providers.gradleProperty("mariadbUsername")
+        .orElse(providers.environmentVariable("MARIADB_USERNAME"))
+        .getOrElse("")
+def escapedMariadbUsername = mariadbUsername.replace("\\", "\\\\").replace("\"", "\\\"")
+
+def mariadbPassword = providers.gradleProperty("mariadbPassword")
+        .orElse(providers.environmentVariable("MARIADB_PASSWORD"))
+        .getOrElse("")
+def escapedMariadbPassword = mariadbPassword.replace("\\", "\\\\").replace("\"", "\\\"")
+
+android {
+    namespace 'com.example.myapplication'
+    compileSdk 34
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    defaultConfig {
+        applicationId "com.example.ferrestock"
+        minSdk 24
+        targetSdk 33
+        versionCode 1
+        versionName "1.0"
+
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField "String", "KHIPU_API_KEY", "\"${escapedKhipuApiKey}\""
+        buildConfigField "String", "BACKEND_BASE_URL", "\"${escapedBackendBaseUrl}\""
+        buildConfigField "String", "MARIADB_HOST", "\"${escapedMariadbHost}\""
+        buildConfigField "int", "MARIADB_PORT", "${mariadbPort}"
+        buildConfigField "String", "MARIADB_DATABASE", "\"${escapedMariadbDatabase}\""
+        buildConfigField "String", "MARIADB_USERNAME", "\"${escapedMariadbUsername}\""
+        buildConfigField "String", "MARIADB_PASSWORD", "\"${escapedMariadbPassword}\""
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    // Resolver conflictos de archivos duplicados que trae el driver JDBC de MariaDB
+    packagingOptions {
+        resources {
+            excludes += [
+                'META-INF/LICENSE',
+                'META-INF/LICENSE.txt',
+                'META-INF/NOTICE',
+                'META-INF/NOTICE.txt',
+                'META-INF/*.kotlin_module',
+                'META-INF/AL2.0',
+                'META-INF/LGPL2.1',
+                'META-INF/versions/9/module-info.class'
+            ]
+            // Fusionar archivos de ServiceLoader en lugar de fallar por duplicados
+            merges += ['META-INF/services/java.sql.Driver']
+        }
+    }
+}
+
+dependencies {
+
+    // ─── Firebase (Base de datos en la nube) ──────────────────────────────────
+    implementation 'com.google.firebase:firebase-database:20.3.1'
+    implementation 'com.google.firebase:firebase-auth:22.3.1'
+    implementation 'com.google.android.gms:play-services-auth:20.7.0'
+    // implementation 'com.google.firebase:firebase-firestore'
+
+    // ─── AndroidX Core ──────────────────────────────────────────────────────────
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'androidx.cardview:cardview:1.0.0'
+    implementation 'androidx.activity:activity:1.8.2'
+    implementation 'androidx.fragment:fragment:1.6.2'
+
+    // ─── Material Design 3 ──────────────────────────────────────────────────────
+    implementation 'com.google.android.material:material:1.11.0'
+
+    // ─── ViewModel + LiveData (MVVM) ────────────────────────────────────────────
+    implementation 'androidx.lifecycle:lifecycle-viewmodel:2.7.0'
+    implementation 'androidx.lifecycle:lifecycle-livedata:2.7.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime:2.7.0'
+
+    // ─── Room (Persistencia Local) ───────────────────────────────────────────────
+    implementation 'androidx.room:room-runtime:2.6.1'
+    annotationProcessor 'androidx.room:room-compiler:2.6.1'
+
+    // ─── Retrofit2 + Gson (Red) ──────────────────────────────────────────────────
+    implementation 'com.squareup.retrofit2:retrofit:2.9.0'
+    implementation 'com.squareup.retrofit2:converter-gson:2.9.0'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.squareup.okhttp3:logging-interceptor:4.12.0'
+    implementation 'com.google.code.gson:gson:2.10.1'
+
+    // ─── Glide (Imágenes) ────────────────────────────────────────────────────────
+    implementation 'com.github.bumptech.glide:glide:4.16.0'
+    annotationProcessor 'com.github.bumptech.glide:compiler:4.16.0'
+
+    // ─── ZXing (Escáner de código de barras) ─────────────────────────────────────
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+    implementation 'com.google.zxing:core:3.5.3'
+
+    // ─── MariaDB JDBC (Conexión directa a MariaDB/MySQL vía JDBC) ────────────────
+    implementation('org.mariadb.jdbc:mariadb-java-client:3.3.3') {
+        // Excluir módulos incompatibles con Android
+        exclude group: 'com.github.waffle', module: 'waffle-jna'
+        exclude group: 'org.osgi', module: 'org.osgi.core'
+    }
+    // SLF4J no-op para suprimir warnings del driver JDBC en Android
+    implementation 'org.slf4j:slf4j-nop:2.0.9'
+
+    // ─── Tests ───────────────────────────────────────────────────────────────────
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.1.5'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'
+}

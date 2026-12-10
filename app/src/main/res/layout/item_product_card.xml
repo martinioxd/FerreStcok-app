@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Ítem del RecyclerView del Dashboard.
+
+    Layout visual:
+    ┌─────────────────────────────────────────────────┐
+    │  [IMG]   Nombre del Producto           [Stock]  │
+    │          Categoría                              │
+    │          Ubicación              $  Precio        │
+    └─────────────────────────────────────────────────┘
+
+    - Stock < 5 → badge rojo con fondo naranja
+    - Stock >= 5 → badge verde con fondo claro
+    - La imagen se carga con Glide. Si falla, muestra ic_placeholder
+-->
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/card_product"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="4dp"
+    android:layout_marginVertical="5dp"
+    android:clickable="true"
+    android:focusable="true"
+    app:cardCornerRadius="12dp"
+    app:cardElevation="2dp"
+    app:cardBackgroundColor="@color/md_surface"
+    app:strokeWidth="1dp"
+    app:strokeColor="@color/md_outline"
+    app:rippleColor="@color/md_surface_variant">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="12dp">
+
+        <!-- ── Imagen del Producto ──────────────────────────────────────── -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_image_container"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            app:cardCornerRadius="8dp"
+            app:cardElevation="0dp"
+            app:cardBackgroundColor="@color/md_surface_variant"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent">
+
+            <ImageView
+                android:id="@+id/img_product"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="fitCenter"
+                android:src="@android:drawable/ic_menu_gallery"
+                android:contentDescription="@string/image_preview_description" />
+
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- ── Nombre del Producto ─────────────────────────────────────── -->
+        <TextView
+            android:id="@+id/tv_product_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="8dp"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:textColor="@color/md_on_surface"
+            android:maxLines="2"
+            android:ellipsize="end"
+            app:layout_constraintStart_toEndOf="@id/card_image_container"
+            app:layout_constraintEnd_toStartOf="@id/badge_stock"
+            app:layout_constraintTop_toTopOf="@id/card_image_container"
+            tools:text="Leche Descremada 1L" />
+
+        <!-- ── Badge de Categoría ──────────────────────────────────────── -->
+        <TextView
+            android:id="@+id/tv_category_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="4dp"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="3dp"
+            android:background="@drawable/bg_category_badge"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:textColor="@color/md_on_primary_container"
+            app:layout_constraintStart_toEndOf="@id/card_image_container"
+            app:layout_constraintTop_toBottomOf="@id/tv_product_name"
+            tools:text="Bebidas" />
+
+        <!-- ── Ubicación ────────────────────────────────────────────────── -->
+        <TextView
+            android:id="@+id/tv_location"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="4dp"
+            android:drawablePadding="4dp"
+            android:textSize="12sp"
+            android:textColor="@color/md_on_surface_variant"
+            android:maxLines="1"
+            android:ellipsize="end"
+            app:layout_constraintStart_toEndOf="@id/card_image_container"
+            app:layout_constraintEnd_toStartOf="@id/tv_price"
+            app:layout_constraintTop_toBottomOf="@id/tv_category_badge"
+            tools:text="Bodega A - Estante 3" />
+
+        <!-- ── Precio ────────────────────────────────────────────────────── -->
+        <TextView
+            android:id="@+id/tv_price"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="@color/md_primary"
+            app:layout_constraintEnd_toEndOf="@id/tv_product_name"
+            app:layout_constraintTop_toBottomOf="@id/tv_category_badge"
+            app:layout_constraintBottom_toBottomOf="@id/card_image_container"
+            tools:text="$1.290" />
+
+        <!-- ── Badge de Stock ─────────────────────────────────────────────
+             Color cambia en el Adapter según si el stock es crítico o no.
+        ──────────────────────────────────────────────────────────────────── -->
+        <TextView
+            android:id="@+id/badge_stock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:minWidth="44dp"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="5dp"
+            android:background="@drawable/bg_stock_badge"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:textColor="@color/stock_ok"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/card_image_container"
+            app:layout_constraintBottom_toBottomOf="@id/card_image_container"
+            tools:text="25" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</com.google.android.material.card.MaterialCardView>

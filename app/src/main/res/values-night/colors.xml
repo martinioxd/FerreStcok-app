@@ -1,0 +1,20 @@
+<resources>
+    <color name="neu_bg_dark">#12192B</color>
+    <color name="neu_card_bg">#182138</color>
+    <color name="neu_shadow_light">#233052</color>
+    <color name="neu_shadow_dark">#0C121F</color>
+    <color name="neu_appbar_teal">#6EE7B7</color>
+    <color name="neu_appbar_teal_dark">#059669</color>
+    <color name="neu_on_appbar">#0C121F</color>
+    <color name="neu_card_text">#FFFFFF</color>
+    <color name="neu_card_secondary">#A0AABF</color>
+    <color name="neu_form_card">#1E2A3A</color>
+    <color name="neu_selected_bg">#0D4A5A</color>
+    <color name="neu_form_text">#FFFFFF</color>
+    <color name="neu_form_secondary">#A0AABF</color>
+    <color name="neu_form_outline">#6B7B8D</color>
+    <color name="neu_summary_bg">#0D2A1A</color>
+    <color name="neu_summary_text">#4CAF50</color>
+    <color name="neu_bottom_bar">#D912192B</color>
+    <color name="neu_bottom_text">#FFFFFF</color>
+</resources>

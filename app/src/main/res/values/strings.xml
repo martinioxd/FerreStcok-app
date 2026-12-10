@@ -1,0 +1,59 @@
+<resources>
+    <string name="app_name">FerreStock</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_title">Mi Inventario</string>
+    <string name="search_hint">Buscar por nombre o categoría…</string>
+    <string name="fab_add_product">Agregar producto</string>
+    <string name="menu_history">Historial</string>
+    <string name="empty_inventory">Sin productos en el inventario.\nToca + para agregar uno.</string>
+
+    <!-- Formulario -->
+    <string name="form_title_add">Agregar Producto</string>
+    <string name="form_title_edit">Editar Producto</string>
+    <string name="label_name">Nombre del producto *</string>
+    <string name="label_category">Categoría</string>
+    <string name="label_location">Ubicación en bodega *</string>
+    <string name="label_price">Precio (CLP) *</string>
+    <string name="label_stock">Stock inicial *</string>
+    <string name="switch_unit_label">Tipo de unidad</string>
+    <string name="switch_unit">Unidad</string>
+    <string name="switch_bulk">Bulto</string>
+    <string name="btn_scan_barcode">Escanear código de barras</string>
+    <string name="btn_select_image">Agregar o cambiar imagen</string>
+    <string name="image_access_error">No se pudo conservar el acceso a esa imagen. Prueba con otra.</string>
+    <string name="product_catalogs_hint">Busca por código en los catálogos de alimentos, productos y belleza. Si no aparece, puedes completar los datos y agregar una foto.</string>
+    <string name="btn_save">Guardar producto</string>
+    <string name="barcode_label">Código de barras:</string>
+    <string name="image_preview_description">Vista previa de imagen del producto</string>
+
+    <!-- Categorías (Spinner) -->
+    <string-array name="categories">
+        <item>Selecciona una categoría</item>
+        <item>Bodega de alimentos</item>
+        <item>Ferretería</item>
+        <item>Farmacia</item>
+        <item>Cuidado de la piel</item>
+        <item>Cuidado personal</item>
+        <item>Alimentos</item>
+        <item>Bebidas</item>
+        <item>Limpieza</item>
+        <item>Herramientas</item>
+        <item>Electrónica</item>
+        <item>Ropa y Calzado</item>
+        <item>Salud y Belleza</item>
+        <item>Papelería</item>
+        <item>Otro</item>
+    </string-array>
+
+    <!-- Historial -->
+    <string name="history_title">Historial de Movimientos</string>
+    <string name="filter_all">Todos</string>
+    <string name="filter_entrada">Entradas</string>
+    <string name="filter_salida">Salidas</string>
+    <string name="filter_merma">Mermas</string>
+    <string name="empty_history">No hay movimientos registrados aún.</string>
+    <string name="loading_movements">Cargando movimientos...</string>
+    <string name="movement_stock_format">%1$d → %2$d unidades</string>
+
+</resources>

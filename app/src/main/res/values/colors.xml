@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- ── Paleta Principal (Indigo profesional) ── -->
+    <color name="md_primary">#3949AB</color>           <!-- Indigo 600 -->
+    <color name="md_on_primary">#FFFFFF</color>
+    <color name="md_primary_container">#C5CAE9</color> <!-- Indigo 100 -->
+    <color name="md_on_primary_container">#1A237E</color>
+
+    <!-- ── Paleta Secundaria (Teal) ── -->
+    <color name="md_secondary">#00897B</color>         <!-- Teal 600 -->
+    <color name="md_on_secondary">#FFFFFF</color>
+    <color name="md_secondary_container">#B2DFDB</color>
+    <color name="md_on_secondary_container">#004D40</color>
+
+    <!-- ── Superficies ── -->
+    <color name="md_background">#F5F5F5</color>
+    <color name="md_surface">#FFFFFF</color>
+    <color name="md_surface_variant">#E8EAF6</color>  <!-- Indigo 50 -->
+    <color name="md_on_surface">#1C1B1F</color>
+    <color name="md_on_surface_variant">#49454F</color>
+    <color name="md_outline">#CAC4D0</color>
+
+    <!-- ── Error / Alerta de stock bajo ── -->
+    <color name="md_error">#B00020</color>
+    <color name="md_error_container">#FFCDD2</color>  <!-- Red 100 -->
+    <color name="md_on_error">#FFFFFF</color>
+
+    <!-- ── Stock bajo (ámbar) ── -->
+    <color name="stock_warning">#E65100</color>        <!-- Deep Orange 900 -->
+    <color name="stock_warning_bg">#FFF3E0</color>     <!-- Orange 50 -->
+    <color name="stock_ok">#2E7D32</color>             <!-- Green 800 -->
+    <color name="stock_ok_bg">#E8F5E9</color>          <!-- Green 50 -->
+
+    <!-- ── Tipos de movimiento ── -->
+    <color name="color_entrada">#1B5E20</color>        <!-- Green 900 -->
+    <color name="color_entrada_bg">#C8E6C9</color>
+    <color name="color_salida">#01579B</color>         <!-- Blue 900 -->
+    <color name="color_salida_bg">#BBDEFB</color>
+    <color name="color_merma">#B71C1C</color>          <!-- Red 900 -->
+    <color name="color_merma_bg">#FFCDD2</color>
+
+    <!-- ── Compatibilidad (no eliminar) ── -->
+    <color name="purple_200">#FFBB86FC</color>
+    <color name="purple_500">#FF6200EE</color>
+    <color name="purple_700">#FF3700B3</color>
+    <color name="teal_200">#FF03DAC5</color>
+    <color name="teal_700">#FF018786</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+
+    <!-- ── Paleta Neumórfica ── -->
+    <color name="neu_bg_dark">#F5F7FA</color>         <!-- Fondo principal en modo claro -->
+    <color name="neu_card_bg">#FFFFFF</color>         <!-- Base de la tarjeta en modo claro -->
+    <color name="neu_shadow_light">#FFFFFF</color>    <!-- Sombra clara (arriba-izquierda) -->
+    <color name="neu_shadow_dark">#D6DCE5</color>     <!-- Sombra oscura (abajo-derecha) -->
+    
+    <color name="neu_appbar_teal">#0F766E</color>     <!-- Verde teal para modo claro -->
+    <color name="neu_appbar_teal_dark">#D1FAE5</color> <!-- Subtítulo para modo claro -->
+    <color name="neu_on_appbar">#FFFFFF</color>
+    <color name="neu_card_text">#1C1B1F</color>
+    <color name="neu_card_secondary">#52606D</color>
+    <color name="neu_form_card">#FFFFFF</color>
+    <color name="neu_selected_bg">#E0F2F1</color>
+    <color name="neu_form_text">#1C1B1F</color>
+    <color name="neu_form_secondary">#52606D</color>
+    <color name="neu_form_outline">#607D8B</color>
+    <color name="neu_summary_bg">#E8F5E9</color>
+    <color name="neu_summary_text">#2E7D32</color>
+    <color name="neu_bottom_bar">#E6FFFFFF</color>
+    <color name="neu_bottom_text">#1C1B1F</color>
+
+
+    <!-- Tintes pastel para los 8 botones -->
+    <color name="neu_tint_green">#34D399</color>
+    <color name="neu_tint_blue">#60A5FA</color>
+    <color name="neu_tint_yellow">#FBBF24</color>
+    <color name="neu_tint_red">#F87171</color>
+    <color name="neu_tint_purple">#A78BFA</color>
+    <color name="neu_tint_turquoise">#2DD4BF</color>
+    <color name="neu_tint_gray">#9CA3AF</color>
+    <color name="neu_tint_pink">#F472B6</color>
+
+</resources>

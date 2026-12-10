@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Layout de la Pantalla Principal (Dashboard).
+
+    Estructura:
+    CoordinatorLayout (raíz — necesario para que el FAB y el Snackbar se comporten bien)
+    ├── AppBarLayout
+    │   └── MaterialToolbar  (título + menú de historial)
+    ├── LinearLayout (contenedor principal)
+    │   ├── SearchView       (filtro en tiempo real)
+    │   ├── FrameLayout      (mensaje de vacío / RecyclerView)
+    │   │   ├── TextView     (estado vacío)
+    │   │   └── RecyclerView (lista de productos)
+    └── ExtendedFloatingActionButton  (navegar al formulario)
+-->
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/coordinator_dashboard"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/md_background"
+    tools:context=".ui.dashboard.DashboardActivity">
+
+    <!-- ── AppBar con Toolbar ────────────────────────────────────────────────── -->
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/app_bar_layout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fitsSystemWindows="true"
+        app:elevation="4dp">
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            android:background="@color/md_primary"
+            app:title="@string/dashboard_title"
+            app:titleTextColor="@color/md_on_primary"
+            app:subtitleTextColor="@color/md_primary_container"
+            app:navigationIconTint="@color/md_on_primary"
+            app:menu="@menu/menu_dashboard" />
+
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <!-- ── Contenedor principal (bajo el AppBar) ────────────────────────────── -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+        <!-- ── SearchView ──────────────────────────────────────────────────── -->
+        <androidx.cardview.widget.CardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="12dp"
+            android:layout_marginTop="10dp"
+            android:layout_marginBottom="4dp"
+            app:cardCornerRadius="28dp"
+            app:cardElevation="3dp"
+            app:cardBackgroundColor="@color/md_surface">
+
+            <SearchView
+                android:id="@+id/search_view"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:queryHint="@string/search_hint"
+                android:iconifiedByDefault="false"
+                android:background="@null"
+                android:paddingHorizontal="8dp" />
+
+        </androidx.cardview.widget.CardView>
+
+        <!-- ── Área de lista (RecyclerView + estado vacío) ─────────────────── -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <!-- Estado: inventario vacío -->
+            <LinearLayout
+                android:id="@+id/layout_empty_state"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <ImageView
+                    android:layout_width="96dp"
+                    android:layout_height="96dp"
+                    android:src="@android:drawable/ic_menu_gallery"
+                    android:alpha="0.3"
+                    android:contentDescription="@null" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/empty_inventory"
+                    android:textAlignment="center"
+                    android:textColor="@color/md_on_surface_variant"
+                    android:textSize="15sp"
+                    android:lineSpacingMultiplier="1.4" />
+
+            </LinearLayout>
+
+            <!-- Lista de productos -->
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/recycler_products"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingHorizontal="8dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="96dp"
+                tools:listitem="@layout/item_product_card" />
+
+        </FrameLayout>
+
+    </LinearLayout>
+
+    <!-- ── FAB — Agregar Producto ────────────────────────────────────────────── -->
+    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+        android:id="@+id/fab_add_product"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="20dp"
+        android:text="@string/fab_add_product"
+        android:textColor="@color/md_on_primary"
+        app:icon="@android:drawable/ic_input_add"
+        app:iconTint="@color/md_on_primary"
+        app:backgroundTint="@color/md_primary"
+        app:elevation="6dp" />
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

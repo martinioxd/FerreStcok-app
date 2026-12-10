@@ -1,0 +1,13 @@
+<resources>
+    <color name="md_background">#121212</color>
+    <color name="md_surface">#1E1E1E</color>
+    <color name="md_surface_variant">#2B2930</color>
+    <color name="md_on_surface">#F5F5F5</color>
+    <color name="md_on_surface_variant">#CAC4D0</color>
+    <color name="md_outline">#938F99</color>
+    <color name="md_primary_container">#303F9F</color>
+    <color name="md_on_primary_container">#DDE2FF</color>
+    <color name="md_secondary_container">#00695C</color>
+    <color name="md_on_secondary_container">#B2DFDB</color>
+    <color name="md_error_container">#8C1D18</color>
+</resources>

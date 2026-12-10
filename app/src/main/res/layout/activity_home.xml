@@ -1,0 +1,627 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/neu_bg_dark"
+    tools:context=".ui.home.HomeActivity">
+
+    <!-- ── Encabezado (App Bar) ── -->
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/appBarLayout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/neu_appbar_teal"
+        app:elevation="4dp"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <androidx.appcompat.widget.Toolbar
+            android:id="@+id/toolbar_home"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            app:title=""
+            app:contentInsetStart="0dp">
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <!-- Botón Menú Hamburguesa -->
+                <ImageView
+                    android:id="@+id/btn_menu"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:padding="12dp"
+                    android:src="@android:drawable/ic_menu_sort_by_size"
+                    app:tint="@color/neu_on_appbar"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent" />
+
+                <!-- Textos Centrales -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:layout_marginHorizontal="4dp"
+                    app:layout_constraintStart_toEndOf="@id/btn_menu"
+                    app:layout_constraintEnd_toStartOf="@+id/btn_search"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="HUB DE INVENTARIO"
+                        android:textSize="18sp"
+                        android:textColor="@color/neu_on_appbar"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.05"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:textAlignment="center" />
+
+                    <TextView
+                        android:id="@+id/tv_branch_name"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Sucursal Principal"
+                        android:textSize="12sp"
+                        android:textColor="@color/neu_appbar_teal_dark"
+                        android:textStyle="bold"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:textAlignment="center" />
+                </LinearLayout>
+
+                <!-- Botón Lupa -->
+                <ImageView
+                    android:id="@+id/btn_search"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:padding="12dp"
+                    android:src="@android:drawable/ic_menu_search"
+                    app:tint="@color/neu_on_appbar"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent" />
+
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+        </androidx.appcompat.widget.Toolbar>
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <!-- ── Cuadrícula Central (Hub) ── -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:fillViewport="true"
+        android:clipToPadding="false"
+        app:layout_constraintTop_toBottomOf="@id/appBarLayout"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <GridLayout
+            android:id="@+id/home_grid"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:columnCount="2"
+            android:rowCount="5"
+            android:padding="12dp"
+            android:alignmentMode="alignMargins"
+            android:columnOrderPreserved="false">
+
+            <!-- 1. PRODUCTOS -->
+            <FrameLayout
+                android:id="@+id/card_productos"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_rowWeight="1"
+                android:layout_columnWeight="1"
+                android:layout_margin="4dp"
+                android:padding="8dp"
+                android:background="@drawable/bg_neumorphic_card"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="0dp">
+
+                    <ImageView
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:src="@android:drawable/ic_menu_view"
+                        app:tint="@color/neu_tint_green"
+                        android:layout_marginBottom="12dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="PRODUCTOS"
+                        android:textSize="14sp"
+                        android:maxLines="2"
+                        android:textStyle="bold"
+                        android:textColor="@color/neu_tint_green"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tv_productos_count"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="0 productos"
+                        android:textSize="12sp"
+                        android:maxLines="2"
+                        android:textColor="@color/neu_card_secondary"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- 2. DOCUMENTOS -->
+            <FrameLayout
+                android:id="@+id/card_documentos"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_rowWeight="1"
+                android:layout_columnWeight="1"
+                android:layout_margin="4dp"
+                android:padding="8dp"
+                android:background="@drawable/bg_neumorphic_card"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="0dp">
+
+                    <ImageView
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:src="@android:drawable/ic_menu_edit"
+                        app:tint="@color/neu_tint_blue"
+                        android:layout_marginBottom="12dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="SALIDAS"
+                        android:textSize="14sp"
+                        android:maxLines="2"
+                        android:textStyle="bold"
+                        android:textColor="@color/neu_tint_blue"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tv_documentos_count"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="0 registros"
+                        android:textSize="12sp"
+                        android:maxLines="2"
+                        android:textColor="@color/neu_card_secondary"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- 3. Reportes financieros -->
+            <FrameLayout
+                android:id="@+id/card_informes"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_rowWeight="1"
+                android:layout_columnWeight="1"
+                android:layout_margin="4dp"
+                android:padding="8dp"
+                android:background="@drawable/bg_neumorphic_card"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="0dp">
+
+                    <ImageView
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:src="@android:drawable/ic_menu_gallery"
+                        app:tint="@color/neu_tint_yellow"
+                        android:layout_marginBottom="12dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="REPORTES FINANCIEROS"
+                        android:textSize="14sp"
+                        android:maxLines="2"
+                        android:textStyle="bold"
+                        android:textColor="@color/neu_tint_yellow"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tv_informes_count"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Pagos confirmados del mes"
+                        android:textSize="12sp"
+                        android:maxLines="2"
+                        android:textColor="@color/neu_card_secondary"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- 4. GASTOS -->
+            <FrameLayout
+                android:id="@+id/card_gastos"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_rowWeight="1"
+                android:layout_columnWeight="1"
+                android:layout_margin="4dp"
+                android:padding="8dp"
+                android:background="@drawable/bg_neumorphic_card"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="0dp">
+
+                    <ImageView
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:src="@android:drawable/ic_menu_manage"
+                        app:tint="@color/neu_tint_red"
+                        android:layout_marginBottom="12dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="MERMAS"
+                        android:textSize="14sp"
+                        android:maxLines="2"
+                        android:textStyle="bold"
+                        android:textColor="@color/neu_tint_red"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tv_gastos_count"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="0 registros"
+                        android:textSize="12sp"
+                        android:maxLines="2"
+                        android:textColor="@color/neu_card_secondary"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- 5. ENTRADA NUEVA -->
+            <FrameLayout
+                android:id="@+id/card_entrada_nueva"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_rowWeight="1"
+                android:layout_columnWeight="1"
+                android:layout_margin="4dp"
+                android:padding="8dp"
+                android:background="@drawable/bg_neumorphic_card"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="0dp">
+
+                    <ImageView
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:src="@android:drawable/ic_input_add"
+                        app:tint="@color/neu_tint_purple"
+                        android:layout_marginBottom="12dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="ENTRADA NUEVA"
+                        android:textSize="14sp"
+                        android:maxLines="2"
+                        android:textStyle="bold"
+                        android:textColor="@color/neu_tint_purple"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Recibir stock"
+                        android:textSize="12sp"
+                        android:maxLines="2"
+                        android:textColor="@color/neu_card_secondary"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- 6. SALIDA NUEVA -->
+            <FrameLayout
+                android:id="@+id/card_salida_nueva"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_rowWeight="1"
+                android:layout_columnWeight="1"
+                android:layout_margin="4dp"
+                android:padding="8dp"
+                android:background="@drawable/bg_neumorphic_card"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="0dp">
+
+                    <ImageView
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:src="@android:drawable/ic_menu_send"
+                        app:tint="@color/neu_tint_turquoise"
+                        android:layout_marginBottom="12dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="SALIDA NUEVA"
+                        android:textSize="14sp"
+                        android:maxLines="2"
+                        android:textStyle="bold"
+                        android:textColor="@color/neu_tint_turquoise"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Despachar stock"
+                        android:textSize="12sp"
+                        android:maxLines="2"
+                        android:textColor="@color/neu_card_secondary"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- 7. CONFIGURACIÓN -->
+            <FrameLayout
+                android:id="@+id/card_configuracion"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_rowWeight="1"
+                android:layout_columnWeight="1"
+                android:layout_margin="4dp"
+                android:padding="8dp"
+                android:background="@drawable/bg_neumorphic_card"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="0dp">
+
+                    <ImageView
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:src="@android:drawable/ic_menu_preferences"
+                        app:tint="@color/neu_tint_gray"
+                        android:layout_marginBottom="12dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="CONFIGURACIÓN"
+                        android:textSize="14sp"
+                        android:maxLines="2"
+                        android:textStyle="bold"
+                        android:textColor="@color/neu_tint_gray"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Tema de la aplicación"
+                        android:textSize="12sp"
+                        android:maxLines="2"
+                        android:textColor="@color/neu_card_secondary"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- 8. AYUDA Y SOPORTE -->
+            <FrameLayout
+                android:id="@+id/card_ayuda"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_rowWeight="1"
+                android:layout_columnWeight="1"
+                android:layout_margin="4dp"
+                android:padding="8dp"
+                android:background="@drawable/bg_neumorphic_card"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="0dp">
+
+                    <ImageView
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:src="@android:drawable/ic_menu_help"
+                        app:tint="@color/neu_tint_pink"
+                        android:layout_marginBottom="12dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="AYUDA"
+                        android:textSize="14sp"
+                        android:maxLines="2"
+                        android:textStyle="bold"
+                        android:textColor="@color/neu_tint_pink"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Consultas y soporte"
+                        android:textSize="12sp"
+                        android:maxLines="2"
+                        android:textColor="@color/neu_card_secondary"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- 9. CONSULTA RÁPIDA DE PRECIOS -->
+            <FrameLayout
+                android:id="@+id/card_consulta_precios"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_rowWeight="1"
+                android:layout_columnSpan="2"
+                android:layout_columnWeight="2"
+                android:layout_margin="4dp"
+                android:padding="8dp"
+                android:background="@drawable/bg_neumorphic_card"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:orientation="vertical"
+                    android:gravity="center">
+
+                    <ImageView
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:src="@android:drawable/ic_menu_camera"
+                        app:tint="@color/neu_tint_turquoise"
+                        android:layout_marginBottom="6dp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="CONSULTA DE PRECIOS"
+                        android:textSize="14sp"
+                        android:maxLines="1"
+                        android:textStyle="bold"
+                        android:textColor="@color/neu_tint_turquoise"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="11sp"
+                        app:autoSizeMaxTextSize="15sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Escanea un producto del inventario"
+                        android:textSize="12sp"
+                        android:maxLines="1"
+                        android:textColor="@color/neu_card_secondary"
+                        android:layout_marginTop="2dp"
+                        android:gravity="center"
+                        app:autoSizeTextType="uniform"
+                        app:autoSizeMinTextSize="10sp"
+                        app:autoSizeMaxTextSize="14sp" />
+                </LinearLayout>
+            </FrameLayout>
+
+        </GridLayout>
+    </ScrollView>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

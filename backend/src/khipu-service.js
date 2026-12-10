@@ -1,4 +1,4 @@
-const KHIPU_BASE_URL = 'https://khipu.com';
+﻿const KHIPU_BASE_URL = 'https://khipu.com';
 
 class KhipuApiError extends Error {
   constructor(message, statusCode) {
@@ -10,7 +10,7 @@ class KhipuApiError extends Error {
 
 function cleanPaymentId(paymentId) {
   if (typeof paymentId !== 'string' || paymentId.trim() === '') {
-    throw new TypeError('paymentId debe ser un identificador no vacío.');
+    throw new TypeError('paymentId debe ser un identificador no vacÃ­o.');
   }
 
   let candidate = paymentId.trim();
@@ -19,12 +19,12 @@ function cleanPaymentId(paymentId) {
       candidate = new URL(candidate).pathname;
     }
   } catch {
-    throw new TypeError('paymentId no contiene una URL válida.');
+    throw new TypeError('paymentId no contiene una URL vÃ¡lida.');
   }
 
   candidate = candidate.split(/[?#]/, 1)[0].replace(/\/+$/, '').split('/').pop();
   if (!candidate || !/^[A-Za-z0-9_-]+$/.test(candidate)) {
-    throw new TypeError('paymentId no contiene un identificador válido.');
+    throw new TypeError('paymentId no contiene un identificador vÃ¡lido.');
   }
   return candidate;
 }
@@ -55,11 +55,11 @@ class KhipuService {
     try {
       body = responseBody ? JSON.parse(responseBody) : {};
     } catch {
-      throw new KhipuApiError('Khipu devolvió una respuesta JSON inválida.', response.status);
+      throw new KhipuApiError('Khipu devolviÃ³ una respuesta JSON invÃ¡lida.', response.status);
     }
     if (!response.ok) {
       const description = body.message || body.error || `HTTP ${response.status}`;
-      throw new KhipuApiError(`La API de Khipu rechazó la solicitud: ${description}`, response.status);
+      throw new KhipuApiError(`La API de Khipu rechazÃ³ la solicitud: ${description}`, response.status);
     }
     return body;
   }
@@ -73,7 +73,7 @@ class KhipuService {
       throw new TypeError('subject y transactionId son obligatorios.');
     }
 
-    const body = await this.request(`${KHIPU_BASE_URL}/api/3.0/payments`, {
+    const body = await this.request(`${KHIPU_BASE_URL}/v3/payments`, {
       method: 'POST',
       body: JSON.stringify({
         amount: roundedAmount,
@@ -88,17 +88,18 @@ class KhipuService {
     });
 
     if (typeof body.payment_id !== 'string' || typeof body.payment_url !== 'string') {
-      throw new KhipuApiError('Khipu no devolvió payment_id y payment_url válidos.');
+      throw new KhipuApiError('Khipu no devolviÃ³ payment_id y payment_url vÃ¡lidos.');
     }
     return { payment_id: body.payment_id, payment_url: body.payment_url };
   }
 
   async getPaymentById(paymentId) {
     const id = cleanPaymentId(paymentId);
-    return this.request(`${KHIPU_BASE_URL}/api/3.0/payments/${encodeURIComponent(id)}`, {
+    return this.request(`${KHIPU_BASE_URL}/v3/payments/${encodeURIComponent(id)}`, {
       method: 'GET'
     });
   }
 }
 
 module.exports = { KhipuService, KhipuApiError, cleanPaymentId };
+

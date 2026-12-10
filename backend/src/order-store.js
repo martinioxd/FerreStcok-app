@@ -28,6 +28,10 @@ function createOrderStore(databasePath) {
   if (!columns.has('payment_url')) {
     db.exec('ALTER TABLE orders ADD COLUMN payment_url TEXT');
   }
+  db.exec(`
+    DELETE FROM orders
+    WHERE LOWER(status) IN ('cancelled', 'canceled', 'rejected', 'anulada', 'anulado', 'cancelado', 'cancelada')
+  `);
 
   const insertOrder = db.prepare(`
     INSERT INTO orders (transaction_id, amount, subject, status)

@@ -219,6 +219,8 @@ public final class PaymentRepository {
     public void loadLocalReport(long from, long to, int userId, ReportCallback callback) {
         executor.execute(() -> {
             try {
+                paymentDao.deleteAllCancelledPayments();
+                movementDao.deleteAllCancelledMovements();
                 List<PaymentEntity> payments =
                         paymentDao.getCompletedPayments(from, to, userId);
                 List<SaleMovementRow> movements =

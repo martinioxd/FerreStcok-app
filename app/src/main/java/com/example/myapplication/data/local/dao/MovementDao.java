@@ -21,19 +21,19 @@ public interface MovementDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     long insertMovementIgnore(MovementEntity movement);
 
-    @Query("SELECT * FROM movements WHERE user_id = :userId ORDER BY timestamp DESC")
+    @Query("SELECT * FROM movements WHERE user_id = :userId AND is_cancelled = 0 ORDER BY timestamp DESC")
     LiveData<List<MovementEntity>> getAllMovements(int userId);
 
-    @Query("SELECT * FROM movements WHERE user_id = :userId ORDER BY timestamp DESC")
+    @Query("SELECT * FROM movements WHERE user_id = :userId AND is_cancelled = 0 ORDER BY timestamp DESC")
     List<MovementEntity> getAllMovementsSyncByUser(int userId);
 
-    @Query("SELECT * FROM movements WHERE product_id = :productId AND user_id = :userId ORDER BY timestamp DESC")
+    @Query("SELECT * FROM movements WHERE product_id = :productId AND user_id = :userId AND is_cancelled = 0 ORDER BY timestamp DESC")
     LiveData<List<MovementEntity>> getMovementsByProduct(int productId, int userId);
 
-    @Query("SELECT * FROM movements WHERE movement_type = :type AND user_id = :userId ORDER BY timestamp DESC")
+    @Query("SELECT * FROM movements WHERE movement_type = :type AND user_id = :userId AND is_cancelled = 0 ORDER BY timestamp DESC")
     LiveData<List<MovementEntity>> getMovementsByType(String type, int userId);
 
-    @Query("SELECT * FROM movements WHERE timestamp BETWEEN :startTimestamp AND :endTimestamp AND user_id = :userId ORDER BY timestamp DESC")
+    @Query("SELECT * FROM movements WHERE timestamp BETWEEN :startTimestamp AND :endTimestamp AND user_id = :userId AND is_cancelled = 0 ORDER BY timestamp DESC")
     LiveData<List<MovementEntity>> getMovementsByDateRange(long startTimestamp, long endTimestamp, int userId);
 
     @Query("SELECT m.id AS movementId, m.timestamp AS timestamp, m.product_name AS productName, " +
@@ -44,13 +44,13 @@ public interface MovementDao {
             "AND m.timestamp BETWEEN :startTimestamp AND :endTimestamp ORDER BY m.timestamp DESC")
     List<SaleMovementRow> getSaleMovements(long startTimestamp, long endTimestamp, int userId);
 
-    @Query("SELECT * FROM movements ORDER BY timestamp DESC LIMIT :limit")
+    @Query("SELECT * FROM movements WHERE is_cancelled = 0 ORDER BY timestamp DESC LIMIT :limit")
     LiveData<List<MovementEntity>> getRecentMovements(int limit);
 
     @Query("SELECT COUNT(*) FROM movements WHERE movement_type = 'MERMA'")
     int getMermaCount();
 
-    @Query("SELECT COUNT(*) FROM movements WHERE user_id = :userId")
+    @Query("SELECT COUNT(*) FROM movements WHERE user_id = :userId AND is_cancelled = 0")
     LiveData<Integer> observeMovementCount(int userId);
 
     @Query("SELECT COUNT(*) FROM movements WHERE movement_type = :type " +
@@ -78,6 +78,12 @@ public interface MovementDao {
             "AND quantity = :quantity ORDER BY id DESC LIMIT 1")
     MovementEntity getMovementByFingerprint(int userId, long timestamp, String productName,
                                             String movementType, int quantity);
+
+    @Query("DELETE FROM movements WHERE is_cancelled = 1")
+    int deleteAllCancelledMovements();
+
+    @Query("DELETE FROM movements WHERE id = :movementId AND user_id = :userId")
+    int deleteMovementById(int movementId, int userId);
 
     @Query("DELETE FROM movements WHERE product_id = :productId")
     void deleteMovementsForProduct(int productId);

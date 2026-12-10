@@ -37,6 +37,9 @@ public interface PaymentDao {
     @Query("DELETE FROM payments WHERE transaction_id = :transactionId AND user_id = :userId AND inventory_processed = 0")
     int deleteCancelledPayment(String transactionId, int userId);
 
+    @Query("DELETE FROM payments WHERE LOWER(status) IN ('anulada', 'anulado', 'cancelada', 'cancelado', 'rejected', 'cancelled', 'canceled')")
+    int deleteAllCancelledPayments();
+
     @Query("UPDATE payments SET status = 'PAGADO', inventory_processed = :inventoryProcessed, " +
             "updated_at = :updatedAt WHERE transaction_id = :transactionId AND user_id = :userId " +
             "AND status IN ('EN_PROCESO', 'PENDING')")

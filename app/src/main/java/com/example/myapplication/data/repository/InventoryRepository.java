@@ -302,10 +302,8 @@ public class InventoryRepository {
                     }
 
                     long cancelledAt = System.currentTimeMillis();
-                    int updated = movementDao.markOutputCancelled(
-                            movementId, operationUserId, normalizedReason, cancelledAt
-                    );
-                    if (updated != 1) {
+                    int deleted = movementDao.deleteMovementById(movementId, operationUserId);
+                    if (deleted != 1) {
                         throw new IllegalArgumentException("Esta salida ya fue anulada.");
                     }
 

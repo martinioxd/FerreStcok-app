@@ -503,7 +503,7 @@ public class SalidaNuevaActivity extends AppCompatActivity {
     }
 
     private void consultSavedPayment() {
-        verifyLatestPendingPayment(false, true);
+        verifyLatestPendingPayment(true, true);
     }
 
     private void updatePendingCancellationVisibility() {

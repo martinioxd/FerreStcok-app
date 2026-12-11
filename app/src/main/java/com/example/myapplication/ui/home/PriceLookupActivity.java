@@ -15,6 +15,7 @@ import com.example.myapplication.util.SessionManager;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
+import com.example.myapplication.ui.form.CustomCaptureActivity;
 import com.journeyapps.barcodescanner.ScanContract;
 import com.journeyapps.barcodescanner.ScanOptions;
 
@@ -86,7 +87,9 @@ public class PriceLookupActivity extends AppCompatActivity {
         options.setPrompt("Centra el código de barras dentro del recuadro");
         options.setDesiredBarcodeFormats(ScanOptions.ONE_D_CODE_TYPES);
         options.setBeepEnabled(false);
+        options.setOrientationLocked(false);
         options.setBarcodeImageEnabled(false);
+        options.setCaptureActivity(CustomCaptureActivity.class);
         scannerLauncher.launch(options);
     }
 

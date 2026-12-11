@@ -95,6 +95,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Escáner ZXing con orientación libre (vertical y horizontal) -->
+        <activity
+            android:name=".ui.form.CustomCaptureActivity"
+            android:exported="false"
+            android:screenOrientation="user" />
+
         <!-- MainActivity (no LAUNCHER, redirige a HomeActivity) -->
         <activity
             android:name=".MainActivity"

@@ -207,7 +207,7 @@ public class FormActivity extends AppCompatActivity {
         options.setBeepEnabled(true);
         options.setOrientationLocked(false);
         options.setBarcodeImageEnabled(false);
-        options.setCaptureActivity(com.journeyapps.barcodescanner.CaptureActivity.class);
+        options.setCaptureActivity(CustomCaptureActivity.class);
         barcodeScannerLauncher.launch(options);
     }
 

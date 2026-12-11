@@ -157,6 +157,14 @@ public final class PaymentRepository {
                     if (changed) {
                         syncToFirebase(payment);
                     }
+                } else if (STATUS_REJECTED.equals(updatedStatus)) {
+                    // Khipu rechazó o canceló el pago: borrar registro local y de Firebase.
+                    paymentDao.deleteByTransactionId(payment.getTransactionId(), userId);
+                    if (firebasePayments != null) {
+                        firebasePayments.child(payment.getTransactionId()).removeValue();
+                    }
+                    payment = null;
+                    changed = true;
                 } else if (changed) {
                     paymentDao.updateStatus(payment.getTransactionId(), updatedStatus,
                             System.currentTimeMillis());

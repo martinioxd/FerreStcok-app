@@ -53,7 +53,8 @@ public class MainActivity extends HomeActivity {
     @Override
     protected void onCreate(android.os.Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (isFinishing()) return;
+        if (isFinishing())
+            return;
 
         config = new AppConfigManager(this);
         SessionManager session = SessionManager.getInstance(this);
@@ -61,7 +62,8 @@ public class MainActivity extends HomeActivity {
         paymentRepository = new PaymentRepository(this, userId, session.getFirebaseUid());
         pdfReportManager = new PdfReportManager(this, userId);
         setupFinancialReportsCard();
-        if (config.isUsingServerBackend()) checkBackendHealth();
+        if (config.isUsingServerBackend())
+            checkBackendHealth();
     }
 
     private void setupFinancialReportsCard() {
@@ -91,11 +93,12 @@ public class MainActivity extends HomeActivity {
     protected void onResume() {
         super.onResume();
         if (paymentRepository != null) {
-            paymentRepository.verifyLatestPending(true, new PaymentRepository.StatusCallback() {
+            paymentRepository.verifyLatestPending(false, new PaymentRepository.StatusCallback() {
                 @Override
                 public void onVerified(PaymentEntity payment, boolean changed, boolean openPayment) {
                     if (!isFinishing() && changed && payment != null
-                            && "PAID".equals(payment.getStatus())) {
+                            && ("PAGADO".equalsIgnoreCase(payment.getStatus())
+                                    || "PAID".equalsIgnoreCase(payment.getStatus()))) {
                         Toast.makeText(MainActivity.this,
                                 "Pago Khipu confirmado y stock actualizado.",
                                 Toast.LENGTH_SHORT).show();
@@ -111,17 +114,17 @@ public class MainActivity extends HomeActivity {
 
         android.content.SharedPreferences prefs = getSharedPreferences("ferrestock_migrations", MODE_PRIVATE);
         java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
-            com.example.myapplication.data.local.AppDatabase db =
-                    com.example.myapplication.data.local.AppDatabase.getInstance(this);
+            com.example.myapplication.data.local.AppDatabase db = com.example.myapplication.data.local.AppDatabase
+                    .getInstance(this);
             if (!prefs.getBoolean("fix_stock_108_to_78_done", false)) {
                 db.productDao().updateStockWhereEquals(108, 78, System.currentTimeMillis());
                 prefs.edit().putBoolean("fix_stock_108_to_78_done", true).apply();
             }
             if (!prefs.getBoolean("sync_cemento_stock_done", false)) {
-                java.util.List<com.example.myapplication.data.local.entity.ProductEntity> products =
-                        db.productDao().getAllProductsSync();
-                java.util.List<com.example.myapplication.data.local.entity.MovementEntity> movements =
-                        db.movementDao().getAllMovementsSyncByUser(userId);
+                java.util.List<com.example.myapplication.data.local.entity.ProductEntity> products = db.productDao()
+                        .getAllProductsSync();
+                java.util.List<com.example.myapplication.data.local.entity.MovementEntity> movements = db.movementDao()
+                        .getAllMovementsSyncByUser(userId);
                 for (com.example.myapplication.data.local.entity.ProductEntity product : products) {
                     if (product.getName() != null
                             && product.getName().toLowerCase(Locale.ROOT).contains("cemento 25 kg")) {
@@ -129,7 +132,7 @@ public class MainActivity extends HomeActivity {
                         for (com.example.myapplication.data.local.entity.MovementEntity m : movements) {
                             if (m.getProductId() == product.getId()
                                     && com.example.myapplication.data.local.entity.MovementEntity.TYPE_SALIDA
-                                    .equals(m.getMovementType())) {
+                                            .equals(m.getMovementType())) {
                                 if (lastSalida == null || m.getTimestamp() > lastSalida.getTimestamp()) {
                                     lastSalida = m;
                                 }
@@ -159,9 +162,9 @@ public class MainActivity extends HomeActivity {
                     @Override
                     public void onResponse(
                             Call<FinancialReportResponse> call,
-                            Response<FinancialReportResponse> response
-                    ) {
-                        if (isFinishing()) return;
+                            Response<FinancialReportResponse> response) {
+                        if (isFinishing())
+                            return;
                         if (!response.isSuccessful() || response.body() == null) {
                             showApiError("No se pudo cargar el reporte financiero.",
                                     response.code(), response.errorBody());
@@ -184,9 +187,9 @@ public class MainActivity extends HomeActivity {
                                     @Override
                                     public void onLoaded(
                                             List<PaymentEntity> payments,
-                                            List<SaleMovementRow> movements
-                                    ) {
-                                        if (isFinishing()) return;
+                                            List<SaleMovementRow> movements) {
+                                        if (isFinishing())
+                                            return;
                                         long localPaymentsTotal = 0;
                                         for (PaymentEntity p : payments) {
                                             localPaymentsTotal += p.getAmount();
@@ -244,11 +247,12 @@ public class MainActivity extends HomeActivity {
                     @Override
                     public void onLoaded(
                             List<PaymentEntity> payments,
-                            List<SaleMovementRow> movements
-                    ) {
-                        if (isFinishing()) return;
+                            List<SaleMovementRow> movements) {
+                        if (isFinishing())
+                            return;
                         long total = 0;
-                        for (PaymentEntity payment : payments) total += payment.getAmount();
+                        for (PaymentEntity payment : payments)
+                            total += payment.getAmount();
                         if (total == 0 && !movements.isEmpty()) {
                             for (SaleMovementRow movement : movements) {
                                 total += Math.round(movement.unitPrice * movement.quantity);
@@ -260,7 +264,8 @@ public class MainActivity extends HomeActivity {
 
                     @Override
                     public void onError(String message) {
-                        if (!isFinishing()) showErrorDialog("No se pudo cargar el reporte.", message);
+                        if (!isFinishing())
+                            showErrorDialog("No se pudo cargar el reporte.", message);
                     }
                 });
     }
@@ -270,8 +275,7 @@ public class MainActivity extends HomeActivity {
             int paymentCount,
             int movementCount,
             String from,
-            String to
-    ) {
+            String to) {
         NumberFormat currencyFormat = getCurrencyFormat();
         long neto = Math.round(total / 1.19d);
         long iva = total - neto;
@@ -310,13 +314,12 @@ public class MainActivity extends HomeActivity {
                     @Override
                     public void onLoaded(
                             List<PaymentEntity> payments,
-                            List<SaleMovementRow> movements
-                    ) {
-                        if (isFinishing()) return;
+                            List<SaleMovementRow> movements) {
+                        if (isFinishing())
+                            return;
                         StringBuilder csv = new StringBuilder(
                                 "tipo,fecha,detalle,cantidad,precio_unitario,total,estado,transaction_id\n");
-                        SimpleDateFormat dateFormat =
-                                new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+                        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
                         for (PaymentEntity payment : payments) {
                             appendCsvRow(csv, "pago", dateFormat.format(new Date(payment.getCreatedAt())),
                                     payment.getSubject(), "", "", payment.getAmount(),
@@ -338,7 +341,8 @@ public class MainActivity extends HomeActivity {
 
                     @Override
                     public void onError(String message) {
-                        if (!isFinishing()) showErrorDialog("No se pudo exportar el reporte.", message);
+                        if (!isFinishing())
+                            showErrorDialog("No se pudo exportar el reporte.", message);
                     }
                 });
     }
@@ -352,8 +356,7 @@ public class MainActivity extends HomeActivity {
             Object unitPrice,
             Object total,
             String status,
-            String transactionId
-    ) {
+            String transactionId) {
         csv.append(csvValue(type)).append(',')
                 .append(csvValue(date)).append(',')
                 .append(csvValue(detail)).append(',')
@@ -413,7 +416,7 @@ public class MainActivity extends HomeActivity {
     }
 
     private void showLastPdfOptionsDialog() {
-        String[] actions = {"Abrir PDF", "Compartir PDF"};
+        String[] actions = { "Abrir PDF", "Compartir PDF" };
         new AlertDialog.Builder(this)
                 .setTitle("Último PDF de FerreStock")
                 .setItems(actions, (dialog, which) -> loadLastPdf(which == 1))
@@ -422,11 +425,11 @@ public class MainActivity extends HomeActivity {
 
     private void generatePdfReport() {
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P
-                && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED) {
+                && ContextCompat.checkSelfPermission(this,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             exportPdfAfterPermission = true;
             ActivityCompat.requestPermissions(this,
-                    new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                    new String[] { Manifest.permission.WRITE_EXTERNAL_STORAGE },
                     REQUEST_WRITE_DOWNLOADS);
             return;
         }
@@ -436,7 +439,8 @@ public class MainActivity extends HomeActivity {
             @Override
             public void onReady(Uri uri, boolean reused) {
                 runOnUiThread(() -> {
-                    if (isFinishing()) return;
+                    if (isFinishing())
+                        return;
                     if (reused) {
                         Toast.makeText(MainActivity.this, "Abriendo el PDF existente.",
                                 Toast.LENGTH_SHORT).show();
@@ -461,7 +465,8 @@ public class MainActivity extends HomeActivity {
             @Override
             public void onReady(Uri uri, boolean reused) {
                 runOnUiThread(() -> {
-                    if (isFinishing()) return;
+                    if (isFinishing())
+                        return;
                     if (share) {
                         sharePdf(uri);
                     } else {
@@ -510,10 +515,10 @@ public class MainActivity extends HomeActivity {
     public void onRequestPermissionsResult(
             int requestCode,
             String[] permissions,
-            int[] grantResults
-    ) {
+            int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode != REQUEST_WRITE_DOWNLOADS || !exportPdfAfterPermission) return;
+        if (requestCode != REQUEST_WRITE_DOWNLOADS || !exportPdfAfterPermission)
+            return;
         exportPdfAfterPermission = false;
         if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             generatePdfReport();
@@ -537,9 +542,9 @@ public class MainActivity extends HomeActivity {
                     @Override
                     public void onResponse(
                             Call<ResponseBody> call,
-                            Response<ResponseBody> response
-                    ) {
-                        if (isFinishing()) return;
+                            Response<ResponseBody> response) {
+                        if (isFinishing())
+                            return;
                         if (!response.isSuccessful() || response.body() == null) {
                             showApiError("No se pudo exportar el reporte.",
                                     response.code(), response.errorBody());
@@ -585,7 +590,8 @@ public class MainActivity extends HomeActivity {
     private void showApiError(String title, int statusCode, ResponseBody errorBody) {
         String message = "Error HTTP " + statusCode;
         try {
-            if (errorBody != null) message += "\n" + errorBody.string();
+            if (errorBody != null)
+                message += "\n" + errorBody.string();
         } catch (IOException error) {
             message += "\nNo se pudo leer el detalle del error.";
         }
@@ -609,8 +615,7 @@ public class MainActivity extends HomeActivity {
                     @Override
                     public void onResponse(
                             Call<HealthResponse> call,
-                            Response<HealthResponse> response
-                    ) {
+                            Response<HealthResponse> response) {
                         if (response.isSuccessful() && response.body() != null) {
                             Log.i(TAG, "Backend conectado: " + response.body().status);
                             return;

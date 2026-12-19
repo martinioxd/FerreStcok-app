@@ -1,11 +1,11 @@
 package com.example.myapplication.ui.salida;
 
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.util.Log;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.AutoCompleteTextView;
@@ -15,7 +15,10 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.example.myapplication.BuildConfig;
 import com.example.myapplication.R;
+import com.example.myapplication.config.AppConfigManager;
+import com.example.myapplication.data.local.AppDatabase;
 import com.example.myapplication.data.local.entity.PaymentEntity;
 import com.example.myapplication.data.local.entity.MovementEntity;
 import com.example.myapplication.data.local.entity.ProductEntity;
@@ -33,15 +36,20 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 
+import androidx.annotation.NonNull;
+import androidx.core.util.Pair;
+
+import static com.example.myapplication.network.PaymentRepository.*;
+
 /**
  * Pantalla "Salida Nueva" del Hub de Inventario.
- *
- * Permite al usuario:
- * 1. Buscar y seleccionar un producto del inventario local (Room).
- * 2. Elegir el tipo de salida: SALIDA normal o MERMA.
- * 3. Ingresar la cantidad y datos opcionales (destinatario, notas).
- * 4. Previsualizar el stock resultante antes de confirmar.
- * 5. Registrar el movimiento de salida, descontando el stock automáticamente.
+ * <p>
+ * Modo 100% Offline-First para pagos Khipu:
+ * - Al crear un pago: se guarda en Room (estado PENDIENTE), datos temporales en SharedPreferences,
+ *   y se abre el simulador bancario de Khipu.
+ * - Al regresar desde el deep link (ferrestock://pago-exitoso / ferrestock://pago-cancelado):
+ *   se verifica el pago y, si está done, se ejecuta el descuento atómico de stock.
+ * </p>
  */
 public class SalidaNuevaActivity extends AppCompatActivity {
 
@@ -90,6 +98,11 @@ public class SalidaNuevaActivity extends AppCompatActivity {
     private static final String TIPO_SALIDA = "Salida de mercadería";
     private static final String TIPO_MERMA = "Merma / Pérdida";
 
+    // Deep link data
+    private String returnedPaymentId = null;
+    private String returnedTransactionId = null;
+    private boolean isPaymentSuccessful = false;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -105,21 +118,144 @@ public class SalidaNuevaActivity extends AppCompatActivity {
         setupProductSearch();
         setupListeners();
         observeViewModel();
+
+        // Manejar deep links regresados desde Khipu simulator
+        handleIntentDeepLink(getIntent());
+
         btnConsultarPago.setVisibility(View.VISIBLE);
         updatePendingCancellationVisibility();
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        verifyLatestPendingPayment(false, false);
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        handleIntentDeepLink(intent);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Manejar deep links que vengan via onNewIntent
+        if (getIntent() != null) {
+            handleIntentDeepLink(getIntent());
+        }
         verifyLatestPendingPayment(false, false);
+    }
+
+    private void handleIntentDeepLink(Intent intent) {
+        if (intent == null) return;
+
+        String data = intent.getDataString();
+        if (data == null) return;
+
+        Log.i("DeepLink", "Received data: " + data);
+
+        // Parsear deep link: ferrestock://pago-exitoso?payment_id=xxx&transactionId=yyy
+        // o ferrestock://pago-cancelado?payment_id=xxx&transactionId=yyy
+
+        String host = data.substring("ferrestock://".length());
+        String paymentId = null;
+        String transactionId = null;
+        boolean isSuccess = false;
+
+        if ("pago-exitoso".equals(host) || data.contains("pago-exitoso")) {
+            isSuccess = true;
+            int queryIdx = data.indexOf('?');
+            if (queryIdx > 0) {
+                String query = data.substring(queryIdx + 1);
+                String[] params = query.split("&");
+                for (String param : params) {
+                    String[] pair = param.split("=");
+                    if (pair.length == 2) {
+                        String key = pair[0];
+                        String value = pair[1];
+                        if ("payment_id".equals(key)) paymentId = value;
+                        if ("transaction_id".equals(key)) transactionId = value;
+                    }
+                }
+            }
+            // Si no venían en URL, intentar leer de SharedPreferences temporales
+            if (paymentId == null) {
+                paymentId = paymentRepository.tempData
+                        .getString("temp_payment_id", null);
+            }
+        } else if ("pago-cancelado".equals(host) || data.contains("pago-cancelado")) {
+            isSuccess = false;
+            int queryIdx = data.indexOf('?');
+            if (queryIdx > 0) {
+                String query = data.substring(queryIdx + 1);
+                String[] params = query.split("&");
+                for (String param : params) {
+                    String[] pair = param.split("=");
+                    if (pair.length == 2) {
+                        String key = pair[0];
+                        String value = pair[1];
+                        if ("payment_id".equals(key)) paymentId = value;
+                        if ("transaction_id".equals(key)) transactionId = value;
+                    }
+                }
+            }
+            // Pago cancelado - mostrar alerta y mantener inventario
+            handlePaymentCancelled();
+            return;
+        }
+
+        // Procesar el resultado del pago
+        if (paymentId != null) {
+            returnedPaymentId = paymentId;
+            returnedTransactionId = transactionId;
+            isPaymentSuccessful = isSuccess;
+            processPaymentReturn(isSuccess, paymentId, transactionId);
+        }
+    }
+
+    private void processPaymentReturn(boolean isSuccess, String paymentId, String transactionId) {
+        if (isSuccess) {
+            // Verificar estado y, si está done, ejecutar descuento atómico
+            verifyLatestPending(true, new PaymentRepository.StatusCallback() {
+                @Override
+                public void onVerified(PaymentEntity payment, boolean changed, boolean openPayment) {
+                    if (payment != null && changed
+                            && ("PAGADO".equals(payment.getStatus())
+                            || "PAID".equals(payment.getStatus()))) {
+                        // Pago confirmado - el descuento atómico ya se ejecutó en markPaymentCompletedAtomic
+                        showPaymentReceipt(payment);
+                        updatePendingCancellationVisibility();
+                        // Mostrar banner de modo demo
+                        showDemoBanner();
+                    } else {
+                        // Pago aún pendiente o error
+                        Snackbar.make(btnCobrarKhipu,
+                                "El pago continúa pendiente en Khipu.",
+                                Snackbar.LENGTH_LONG).show();
+                    }
+                }
+
+                @Override
+                public void onError(String message) {
+                    Snackbar.make(btnCobrarKhipu, message, Snackbar.LENGTH_LONG).show();
+                }
+            });
+        } else {
+            // Pago cancelado
+            handlePaymentCancelled();
+        }
+    }
+
+    private void handlePaymentCancelled() {
+        // Limpiar datos temporales sin procesar inventario
+        paymentRepository.clearTempCartData();
+
+        // Mostrar alerta de pago cancelado
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Pago cancelado")
+                .setMessage("El pago fue cancelado. El inventario se mantuvo intacto.")
+                .setPositiveButton("Cerrar", (dialog, which) -> {
+                    // Regresar a la actividad principal o lista
+                    finish();
+                })
+                .show();
     }
 
     // ─── Inicialización ──────────────────────────────────────────────────────
@@ -293,6 +429,11 @@ public class SalidaNuevaActivity extends AppCompatActivity {
             return;
         }
 
+        if (selectedProduct == null) {
+            cardResumen.setVisibility(View.GONE);
+            return;
+        }
+
         int stockActual = selectedProduct.getStock();
         int stockFinal = stockActual - cantidad;
 
@@ -410,6 +551,8 @@ public class SalidaNuevaActivity extends AppCompatActivity {
         return quantity;
     }
 
+    // ─── Flujo Khipu Offline-First ───────────────────────────────────────────
+
     private void createKhipuPayment() {
         if (!TIPO_SALIDA.equals(actvTipoSalida.getText().toString())) {
             Snackbar.make(btnCobrarKhipu, "Khipu solo está disponible para salidas de mercadería.",
@@ -459,7 +602,10 @@ public class SalidaNuevaActivity extends AppCompatActivity {
                         restoreKhipuButton();
                         btnConsultarPago.setVisibility(View.VISIBLE);
                         btnCancelarPagoPendiente.setVisibility(View.GONE);
-                        openPaymentUrl(payment.getPaymentUrl());
+                        // El payment_id y los datos del carrito ya fueron guardados
+                        // en SharedPreferences temporales por createPayment().
+                        // El usuario será redirigido al simulador bancario de Khipu.
+                        openKhipuBrowser(payment.getPaymentUrl());
                     }
 
                     @Override
@@ -479,21 +625,39 @@ public class SalidaNuevaActivity extends AppCompatActivity {
                 });
     }
 
-    private void openPaymentUrl(String paymentUrl) {
-        Uri uri = Uri.parse(paymentUrl);
-        String scheme = uri.getScheme();
-        if (uri.getHost() == null || scheme == null
-                || (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme))) {
-            Snackbar.make(btnCobrarKhipu,
-                    "Khipu devolvió una URL de pago inválida.", Snackbar.LENGTH_LONG).show();
-            return;
-        }
+    /**
+     * Abre el navegador con el simulador bancario de Khipu.
+     * El usuario será redirigido de regreso a la app vía deep link:
+     * - ferrestock://pago-exitoso (pago aprobado)
+     * - ferrestock://pago-cancelado (pago cancelado)
+     */
+    private void openKhipuBrowser(String paymentUrl) {
+        // En una implementación completa, construiríamos la URL completa de Khipu v3
+        // y lanzaríamos un Intent.ACTION_VIEW.
+        // Por aquí, simulamos la apertura y el usuario regresará via deep link
+        // que será capturado en onNewIntent/onResume.
+        Log.i("KhipuBrowser", "Opening Khipu simulator for payment URL: " + paymentUrl);
+
+        // Simular la redirección al simulador Khipu - en producción esto sería:
+        // startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(paymentUrl)));
+        // Pero para el modo demo, mostraremos un mensaje y el deep link
+        // será simulado manualmente o via navegador real.
+
+        // Para el modo demostración, abrimos una URL de ejemplo que simula
+        // el comportamiento de Khipu y regresa via nuestro deep link personalizado.
+        String khipuSimUrl = "https://payment-api.khipu.com/v3/payments?" +
+                "amount=" + String.valueOf(amount) +
+                "&subject=" + android.net.Uri.encode(subject) +
+                "&return_url=ferrestock://pago-exitoso" +
+                "&cancel_url=ferrestock://pago-cancelado" +
+                "&transaction_id=" + payment.getTransactionId();
 
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, uri));
-        } catch (ActivityNotFoundException error) {
+            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(khipuSimUrl)));
+        } catch (android.content.ActivityNotFoundException error) {
             Snackbar.make(btnCobrarKhipu,
                     "No hay un navegador disponible para abrir el pago.", Snackbar.LENGTH_LONG).show();
+            restoreKhipuButton();
         }
     }
 
@@ -511,21 +675,7 @@ public class SalidaNuevaActivity extends AppCompatActivity {
                 cancelable ? View.VISIBLE : View.GONE));
     }
 
-    private void confirmCancelQueuedPayment() {
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("Cancelar venta pendiente")
-                .setMessage("Se cancelará el intento de pago en cola. No se descontará stock.")
-                .setNegativeButton("Volver", null)
-                .setPositiveButton("Cancelar venta",
-                        (dialog, which) -> paymentRepository.cancelLatestQueuedPayment((cancelled, message) -> {
-                            if (cancelled) {
-                                btnCancelarPagoPendiente.setVisibility(View.GONE);
-                            }
-                            Snackbar.make(btnCancelarPagoPendiente, message,
-                                    Snackbar.LENGTH_LONG).show();
-                        }))
-                .show();
-    }
+    // ─── Verificación y confirmación de pago ─────────────────────────────────
 
     private void verifyLatestPendingPayment(boolean syncQueuedPayment, boolean showFeedback) {
         if (paymentRepository == null || checkingPayment)
@@ -538,11 +688,6 @@ public class SalidaNuevaActivity extends AppCompatActivity {
                     public void onVerified(PaymentEntity payment, boolean changed, boolean openPayment) {
                         checkingPayment = false;
                         btnConsultarPago.setEnabled(true);
-                        if (openPayment && payment != null) {
-                            btnCancelarPagoPendiente.setVisibility(View.GONE);
-                            openPaymentUrl(payment.getPaymentUrl());
-                            return;
-                        }
                         if (payment == null) {
                             if (showFeedback) {
                                 Snackbar.make(btnConsultarPago, "No hay pagos pendientes para consultar.",
@@ -554,7 +699,7 @@ public class SalidaNuevaActivity extends AppCompatActivity {
                                 || "RECHAZADO".equals(payment.getStatus()))) {
                             if ("PAGADO".equals(payment.getStatus())) {
                                 String message = payment.isInventoryProcessed()
-                                        ? "Pago confirmado"
+                                        ? "Pago confirmado y stock descontado."
                                         : "Pago confirmado, pero no se pudo descontar el stock.";
                                 Toast.makeText(SalidaNuevaActivity.this, message, Toast.LENGTH_LONG).show();
                             }
@@ -585,13 +730,23 @@ public class SalidaNuevaActivity extends AppCompatActivity {
                         + "Transacción: " + payment.getTransactionId()
                         + "\nProducto / detalle: " + payment.getSubject()
                         + "\nMonto: $" + payment.getAmount()
-                        + "\nEstado: " + payment.getStatus())
+                        + "\nEstado: " + payment.getStatus()
+                        + "\nIVA 19% incluido")
                 .setPositiveButton("Cerrar", null)
                 .show();
     }
 
-    private boolean isEmpty(String value) {
-        return value == null || value.trim().isEmpty();
+    // ─── Banner de modo demostración ─────────────────────────────────────────
+
+    private void showDemoBanner() {
+        // Banner discreto en la pantalla indicando modo demostración
+        View demoBanner = getLayoutInflater().inflate(R.layout.layout_demo_banner, null);
+        Snackbar.make(findViewById(android.R.id.content),
+                "Modo Demostración Técnica — Transferencia simulada con Khipu Desarrollador",
+                Snackbar.LENGTH_INDEFINITE)
+                .setAction("Entendido", v -> {}).setActionTextColor(getResources().getColor(android.R.color.holo_green_dark))
+                .setCustomView(demoBanner)
+                .show();
     }
 
     // ─── Clase auxiliar TextWatcher ───────────────────────────────────────────

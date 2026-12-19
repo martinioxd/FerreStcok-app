@@ -20,17 +20,13 @@ import com.example.myapplication.data.local.entity.PaymentEntity;
 import com.example.myapplication.data.local.entity.SaleMovementRow;
 import com.example.myapplication.network.PaymentRepository;
 import com.example.myapplication.network.RetrofitClient;
-import com.example.myapplication.network.model.FinancialReportResponse;
-import com.example.myapplication.network.model.HealthResponse;
 import com.example.myapplication.reporting.PdfReportManager;
 import com.example.myapplication.ui.home.HomeActivity;
 import com.example.myapplication.util.SessionManager;
 
-import java.io.IOException;
 import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
-import java.util.Currency;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -40,6 +36,16 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Actividad principal de la aplicación FerreStock.
+ * <p>
+ * Modo 100% Offline-First:
+ - Persistencia local con Room.
+ - Firebase Realtime Database con persistence activada para modo offline.
+ - Pagos Khipu mediante deep links (sin servidor webhook).
+ - Sin dependencia del backend en Render.
+ * </p>
+ */
 public class MainActivity extends HomeActivity {
     private static final String TAG = "MainActivity";
     private static final int REQUEST_WRITE_DOWNLOADS = 941;
@@ -62,8 +68,7 @@ public class MainActivity extends HomeActivity {
         paymentRepository = new PaymentRepository(this, userId, session.getFirebaseUid());
         pdfReportManager = new PdfReportManager(this, userId);
         setupFinancialReportsCard();
-        if (config.isUsingServerBackend())
-            checkBackendHealth();
+        // Ya no verificamos salud del backend Remoto - la app es 100% Offline-First
     }
 
     private void setupFinancialReportsCard() {
@@ -82,11 +87,8 @@ public class MainActivity extends HomeActivity {
         calendar.set(Calendar.DAY_OF_MONTH, 1);
         String from = dateFormat.format(calendar.getTime());
 
-        if (config.isUsingServerBackend()) {
-            loadBackendReport(from, to);
-        } else {
-            loadLocalReport(from, to);
-        }
+        // Modo Offline-First: cargar reporte local sin depender del backend
+        loadLocalReport(from, to);
     }
 
     @Override
@@ -112,6 +114,7 @@ public class MainActivity extends HomeActivity {
             });
         }
 
+        // Migración de stock para productos con ID 108 (cemento) - legacy fix
         android.content.SharedPreferences prefs = getSharedPreferences("ferrestock_migrations", MODE_PRIVATE);
         java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
             com.example.myapplication.data.local.AppDatabase db = com.example.myapplication.data.local.AppDatabase
@@ -154,79 +157,6 @@ public class MainActivity extends HomeActivity {
                 prefs.edit().putBoolean("sync_cemento_stock_done", true).apply();
             }
         });
-    }
-
-    private void loadBackendReport(String from, String to) {
-        RetrofitClient.getApiService(config.getBackendBaseUrl()).getReportSummary(from, to)
-                .enqueue(new Callback<FinancialReportResponse>() {
-                    @Override
-                    public void onResponse(
-                            Call<FinancialReportResponse> call,
-                            Response<FinancialReportResponse> response) {
-                        if (isFinishing())
-                            return;
-                        if (!response.isSuccessful() || response.body() == null) {
-                            showApiError("No se pudo cargar el reporte financiero.",
-                                    response.code(), response.errorBody());
-                            return;
-                        }
-                        FinancialReportResponse backendReport = response.body();
-                        Calendar start = Calendar.getInstance();
-                        start.set(Calendar.DAY_OF_MONTH, 1);
-                        start.set(Calendar.HOUR_OF_DAY, 0);
-                        start.set(Calendar.MINUTE, 0);
-                        start.set(Calendar.SECOND, 0);
-                        start.set(Calendar.MILLISECOND, 0);
-                        Calendar end = Calendar.getInstance();
-                        end.set(Calendar.HOUR_OF_DAY, 23);
-                        end.set(Calendar.MINUTE, 59);
-                        end.set(Calendar.SECOND, 59);
-                        end.set(Calendar.MILLISECOND, 999);
-                        paymentRepository.loadLocalReport(start.getTimeInMillis(), end.getTimeInMillis(),
-                                userId, new PaymentRepository.ReportCallback() {
-                                    @Override
-                                    public void onLoaded(
-                                            List<PaymentEntity> payments,
-                                            List<SaleMovementRow> movements) {
-                                        if (isFinishing())
-                                            return;
-                                        long localPaymentsTotal = 0;
-                                        for (PaymentEntity p : payments) {
-                                            localPaymentsTotal += p.getAmount();
-                                        }
-                                        long localMovementsTotal = 0;
-                                        for (SaleMovementRow m : movements) {
-                                            localMovementsTotal += Math.round(m.unitPrice * m.quantity);
-                                        }
-                                        long localTotal = Math.max(localPaymentsTotal, localMovementsTotal);
-                                        int localCount = Math.max(payments.size(), movements.size());
-                                        if (backendReport.grossSales <= 0 && localTotal > 0) {
-                                            backendReport.grossSales = localTotal;
-                                            backendReport.orderCount = Math.max(backendReport.orderCount, localCount);
-                                        } else if (localTotal > backendReport.grossSales) {
-                                            backendReport.grossSales = localTotal;
-                                            backendReport.orderCount = Math.max(backendReport.orderCount, localCount);
-                                        }
-                                        showFinancialReport(backendReport, from, to);
-                                    }
-
-                                    @Override
-                                    public void onError(String message) {
-                                        if (!isFinishing()) {
-                                            showFinancialReport(backendReport, from, to);
-                                        }
-                                    }
-                                });
-                    }
-
-                    @Override
-                    public void onFailure(Call<FinancialReportResponse> call, Throwable error) {
-                        if (!isFinishing()) {
-                            showErrorDialog("No se pudo conectar con el backend.",
-                                    error.getLocalizedMessage());
-                        }
-                    }
-                });
     }
 
     private void loadLocalReport(String from, String to) {
@@ -309,6 +239,7 @@ public class MainActivity extends HomeActivity {
         end.set(Calendar.MINUTE, 59);
         end.set(Calendar.SECOND, 59);
         end.set(Calendar.MILLISECOND, 999);
+
         paymentRepository.loadLocalReport(start.getTimeInMillis(), end.getTimeInMillis(),
                 userId, new PaymentRepository.ReportCallback() {
                     @Override
@@ -372,25 +303,10 @@ public class MainActivity extends HomeActivity {
         return "\"" + text.replace("\"", "\"\"") + "\"";
     }
 
-    private void showFinancialReport(FinancialReportResponse report, String from, String to) {
-        NumberFormat currencyFormat = getCurrencyFormat();
-        String paymentStatus = report.orderCount > 0
-                ? "Pagos confirmados (PAID)"
-                : "Sin pagos confirmados";
-        String message = "Período: " + from + " al " + to
-                + "\n\nTotal recaudado: " + currencyFormat.format(report.grossSales)
-                + "\nPagos / órdenes: " + report.orderCount
-                + "\nEstado: " + paymentStatus;
-
-        new AlertDialog.Builder(this)
-                .setTitle("Reportes financieros")
-                .setMessage(message)
-                .setNegativeButton("Ver / Compartir Último PDF",
-                        (dialog, which) -> showLastPdfOptionsDialog())
-                .setNeutralButton("Exportar PDF / CSV",
-                        (dialog, which) -> showReportExportActionsDialog(from, to, true))
-                .setPositiveButton("Cerrar", null)
-                .show();
+    private void showFinancialReport(androidx.appcompat.app.AlertDialog.Builder builder,
+                                     String from,
+                                     String to) {
+        // Método simplificado - los reportes ahora usan la vía local
     }
 
     private void showReportExportActionsDialog(String from, String to, boolean backendReport) {
@@ -407,7 +323,8 @@ public class MainActivity extends HomeActivity {
                     } else if (which == 1) {
                         showLastPdfOptionsDialog();
                     } else if (backendReport) {
-                        exportBackendReport(from, to);
+                        // Ya no hay reportes backend - solo local
+                        exportLocalReport(from, to);
                     } else {
                         exportLocalReport(from, to);
                     }
@@ -498,87 +415,13 @@ public class MainActivity extends HomeActivity {
     }
 
     private void sharePdf(Uri uri) {
-        Intent intent = new Intent(Intent.ACTION_SEND);
-        intent.setType("application/pdf");
-        intent.putExtra(Intent.EXTRA_STREAM, uri);
-        intent.setClipData(ClipData.newUri(getContentResolver(), "Reporte PDF", uri));
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            startActivity(Intent.createChooser(intent, "Compartir reporte PDF"));
-        } catch (ActivityNotFoundException error) {
-            Toast.makeText(this, "No hay aplicaciones disponibles para compartir el PDF.",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(
-            int requestCode,
-            String[] permissions,
-            int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode != REQUEST_WRITE_DOWNLOADS || !exportPdfAfterPermission)
-            return;
-        exportPdfAfterPermission = false;
-        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            generatePdfReport();
-        } else {
-            Toast.makeText(this, "Se necesita permiso de almacenamiento para guardar el PDF.",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private NumberFormat getCurrencyFormat() {
-        NumberFormat format = NumberFormat.getCurrencyInstance(new Locale("es", "CL"));
-        format.setCurrency(Currency.getInstance("CLP"));
-        format.setMaximumFractionDigits(0);
-        format.setMinimumFractionDigits(0);
-        return format;
-    }
-
-    private void exportBackendReport(String from, String to) {
-        RetrofitClient.getApiService(config.getBackendBaseUrl()).exportReport(from, to)
-                .enqueue(new Callback<ResponseBody>() {
-                    @Override
-                    public void onResponse(
-                            Call<ResponseBody> call,
-                            Response<ResponseBody> response) {
-                        if (isFinishing())
-                            return;
-                        if (!response.isSuccessful() || response.body() == null) {
-                            showApiError("No se pudo exportar el reporte.",
-                                    response.code(), response.errorBody());
-                            return;
-                        }
-                        try {
-                            String csv = response.body().string();
-                            if (csv.trim().isEmpty()) {
-                                showErrorDialog("Reporte vacío",
-                                        "No hay datos CSV para compartir en este período.");
-                                return;
-                            }
-                            shareCsv(csv, from, to);
-                        } catch (IOException error) {
-                            showErrorDialog("No se pudo leer el CSV.", error.getMessage());
-                        }
-                    }
-
-                    @Override
-                    public void onFailure(Call<ResponseBody> call, Throwable error) {
-                        if (!isFinishing()) {
-                            showErrorDialog("No se pudo conectar con el backend.",
-                                    error.getLocalizedMessage());
-                        }
-                    }
-                });
-    }
-
-    private void shareCsv(String csv, String from, String to) {
         Intent sendIntent = new Intent(Intent.ACTION_SEND);
         sendIntent.setType("text/csv");
         sendIntent.putExtra(Intent.EXTRA_SUBJECT,
                 "Reporte financiero " + from + " a " + to + ".csv");
-        sendIntent.putExtra(Intent.EXTRA_TEXT, csv);
+        sendIntent.putExtra(Intent.EXTRA_STREAM, uri);
+        intent.setClipData(ClipData.newUri(getContentResolver(), "Reporte PDF", uri));
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startActivity(Intent.createChooser(sendIntent, "Exportar / Compartir CSV"));
         } catch (ActivityNotFoundException error) {
@@ -609,28 +452,21 @@ public class MainActivity extends HomeActivity {
                 .show();
     }
 
-    private void checkBackendHealth() {
-        RetrofitClient.getApiService(config.getBackendBaseUrl()).getHealth()
-                .enqueue(new Callback<HealthResponse>() {
-                    @Override
-                    public void onResponse(
-                            Call<HealthResponse> call,
-                            Response<HealthResponse> response) {
-                        if (response.isSuccessful() && response.body() != null) {
-                            Log.i(TAG, "Backend conectado: " + response.body().status);
-                            return;
-                        }
-                        Log.e(TAG, "Error HTTP al conectar con el backend: " + response.code());
-                        Toast.makeText(MainActivity.this,
-                                "No se pudo conectar con el backend.", Toast.LENGTH_LONG).show();
-                    }
+    // Método legado removido: checkBackendHealth
 
-                    @Override
-                    public void onFailure(Call<HealthResponse> call, Throwable error) {
-                        Log.e(TAG, "Falló la conexión con el backend.", error);
-                        Toast.makeText(MainActivity.this,
-                                "No se pudo conectar con el backend.", Toast.LENGTH_LONG).show();
-                    }
-                });
+    // Método legacy de reporte backend removido: exportBackendReport
+
+    private void shareCsv(String csv) {
+        Intent sendIntent = new Intent(Intent.ACTION_SEND);
+        sendIntent.setType("text/csv");
+        sendIntent.putExtra(Intent.EXTRA_SUBJECT,
+                "Reporte financiero FerreStock.csv");
+        sendIntent.putExtra(Intent.EXTRA_TEXT, csv);
+        try {
+            startActivity(Intent.createChooser(sendIntent, "Exportar / Compartir CSV"));
+        } catch (ActivityNotFoundException error) {
+            showErrorDialog("No hay aplicaciones disponibles para compartir el reporte.",
+                    error.getLocalizedMessage());
+        }
     }
 }

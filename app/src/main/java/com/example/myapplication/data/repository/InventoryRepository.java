@@ -11,10 +11,6 @@ import com.example.myapplication.data.local.dao.MovementDao;
 import com.example.myapplication.data.local.dao.ProductDao;
 import com.example.myapplication.data.local.entity.MovementEntity;
 import com.example.myapplication.data.local.entity.ProductEntity;
-import com.example.myapplication.data.remote.RetrofitClient;
-import com.example.myapplication.data.remote.api.OpenFoodFactsApi;
-import com.example.myapplication.data.remote.mariadb.MariaDbSyncManager;
-import com.example.myapplication.data.remote.model.OpenFoodFactsResponse;
 import com.example.myapplication.util.Resource;
 import com.google.firebase.database.DataSnapshot;
 import com.google.firebase.database.DatabaseReference;
@@ -22,7 +18,6 @@ import com.google.firebase.database.FirebaseDatabase;
 import com.google.firebase.database.DatabaseError;
 import com.google.firebase.database.ValueEventListener;
 
-import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -31,10 +26,18 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import retrofit2.Call;
-import retrofit2.Callback;
-import retrofit2.Response;
-
+/**
+ * Repository 100% Offline-First para el inventario de FerreStock.
+ * <p>
+ * Características:
+ * - Persistencia local con Room (base SQLite local).
+ * - Firebase Realtime Database con persistence activada (modo offline).
+ * - Sincronización opcional solo para respaldo, nunca operación crítica.
+ * - Sin dependencia de servidores externos (Render/MariaDB).
+ * - Todos los cálculos de stock se hacen localmente y después se
+ *   propagan a Firebase de forma atómica.
+ * </p>
+ */
 public class InventoryRepository {
 
     private static final String TAG = "InventoryRepository";
@@ -44,13 +47,6 @@ public class InventoryRepository {
     private final AppDatabase database;
     private final ProductDao productDao;
     private final MovementDao movementDao;
-    private final OpenFoodFactsApi openFoodFactsApi;
-    private final OpenFoodFactsApi openProductsFactsApi;
-    private final OpenFoodFactsApi openBeautyFactsApi;
-    private final MariaDbSyncManager syncManager;
-    private int currentUserId;
-    private String currentFirebaseUid;
-
     private final DatabaseReference usersRootRef;
     private DatabaseReference userProductsRef;
     private DatabaseReference userMovementsRef;
@@ -60,22 +56,17 @@ public class InventoryRepository {
     private final MutableLiveData<Boolean> firebaseSyncState = new MutableLiveData<>(false);
 
     private InventoryRepository(Context context, int userId, String firebaseUid) {
-        AppDatabase database = AppDatabase.getInstance(context);
-        this.database = database;
-        this.productDao = database.productDao();
-        this.movementDao = database.movementDao();
-        this.openFoodFactsApi = RetrofitClient.getInstance().getOpenFoodFactsApi();
-        this.openProductsFactsApi = RetrofitClient.getInstance().getOpenProductsFactsApi();
-        this.openBeautyFactsApi = RetrofitClient.getInstance().getOpenBeautyFactsApi();
-        this.dbExecutor = Executors.newFixedThreadPool(4);
-        this.syncManager = MariaDbSyncManager.getInstance();
-        this.currentUserId = userId;
-        this.currentFirebaseUid = firebaseUid != null ? firebaseUid : "";
-        this.usersRootRef = FirebaseDatabase.getInstance().getReference("users");
+        database = AppDatabase.getInstance(context);
+        productDao = database.productDao();
+        movementDao = database.movementDao();
+        dbExecutor = Executors.newFixedThreadPool(4);
 
-        refreshFirebaseReferences();
+        // Referencias Firebase - persistence enabled en InventoryApplication
+        usersRootRef = FirebaseDatabase.getInstance().getReference("users");
 
-        this.syncManager.syncFromMariaDb(this.productDao, this.movementDao);
+        refreshFirebaseReferences(firebaseUid);
+
+        Log.i(TAG, "InventoryRepository inicializado en modo Offline-First");
     }
 
     public static InventoryRepository getInstance(Context context, int userId) {
@@ -93,10 +84,12 @@ public class InventoryRepository {
                 || !instance.currentFirebaseUid.equals(firebaseUid != null ? firebaseUid : "")) {
             instance.currentUserId = userId;
             instance.currentFirebaseUid = firebaseUid != null ? firebaseUid : "";
-            instance.refreshFirebaseReferences();
+            instance.refreshFirebaseReferences(firebaseUid);
         }
         return instance;
     }
+
+    // --- Productos ---
 
     public void refreshFromFirebase() {
         syncFromFirebaseUserData();
@@ -108,14 +101,6 @@ public class InventoryRepository {
 
     public LiveData<List<ProductEntity>> getAllProducts() {
         return productDao.getAllProducts(currentUserId);
-    }
-
-    public LiveData<MariaDbSyncManager.SyncResult> getSyncResult() {
-        return syncManager.getSyncResult();
-    }
-
-    public LiveData<List<ProductEntity>> searchProducts(String query) {
-        return productDao.searchProducts(query, currentUserId);
     }
 
     public LiveData<ProductEntity> getProductById(int productId) {
@@ -137,9 +122,9 @@ public class InventoryRepository {
             Log.d(TAG, "Producto insertado con ID: " + id);
 
             if (id > 0) {
-                writeProductToCloud(product);
+                // Persistir a Firebase como respaldo (modo offline-first)
+                writeProductToFirebase(product);
             }
-
             resultId.postValue(id);
         });
         return resultId;
@@ -150,8 +135,8 @@ public class InventoryRepository {
             product.setUserId(currentUserId);
             product.setUpdatedAt(System.currentTimeMillis());
             productDao.updateProduct(product);
-            Log.d(TAG, "Producto actualizado: " + product.getName());
-            writeProductToCloud(product);
+            // Actualizar Firebase como respaldo
+            writeProductToFirebase(product);
         });
     }
 
@@ -161,6 +146,7 @@ public class InventoryRepository {
             productDao.deleteProduct(product);
             Log.d(TAG, "Producto eliminado: " + product.getName());
 
+            // Remover de Firebase si tiene remoteId
             if (userProductsRef != null && remoteId != null && !remoteId.trim().isEmpty()) {
                 userProductsRef.child(remoteId).removeValue((error, ref) -> {
                     if (error != null) {
@@ -170,6 +156,8 @@ public class InventoryRepository {
             }
         });
     }
+
+    // --- Movimientos ---
 
     public LiveData<Resource<Void>> registerMovement(
             int productId,
@@ -211,6 +199,7 @@ public class InventoryRepository {
                         return;
                 }
 
+                // Descuento atómico local en Room
                 productDao.updateStock(productId, stockAfter, System.currentTimeMillis());
 
                 MovementEntity movement = new MovementEntity();
@@ -223,6 +212,7 @@ public class InventoryRepository {
                 movement.setUser(user != null ? user : "Sistema");
                 movement.setNotes(notes);
                 movement.setUserId(currentUserId);
+                movement.setTimestamp(System.currentTimeMillis());
 
                 long movementId = movementDao.insertMovement(movement);
                 if (movementId > 0) {
@@ -233,9 +223,8 @@ public class InventoryRepository {
                         "Movimiento registrado — Tipo: %s | Producto: %s | %d → %d",
                         movementType, product.getName(), stockBefore, stockAfter));
 
-                if (movementId > 0) {
-                    writeMovementToCloud(movement, product);
-                }
+                // Persistir a Firebase como respaldo (modo offline-first)
+                writeMovementToFirebase(movement, product);
 
                 result.postValue(Resource.success(null));
 
@@ -274,7 +263,7 @@ public class InventoryRepository {
                     String notes = movement.getNotes();
                     boolean isKhipuMovement = "Venta Khipu".equalsIgnoreCase(movement.getUser())
                             || (notes != null && (notes.startsWith("Pago ")
-                                    || notes.toLowerCase(java.util.Locale.ROOT).contains("khipu")));
+                            || notes.toLowerCase(java.util.Locale.ROOT).contains("khipu")));
                     if (movement.getQuantity() <= 0) {
                         throw new IllegalArgumentException("La cantidad de la salida no es válida.");
                     }
@@ -320,8 +309,10 @@ public class InventoryRepository {
                     movementToSync[0] = movement;
                 });
 
-                writeProductToCloud(productToSync[0]);
-                writeMovementCancellationToCloud(movementToSync[0], productToSync[0]);
+                // Actualizar Firebase como respaldo
+                if (movementToSync[0] != null) {
+                    writeMovementCancellationToFirebase(movementToSync[0], productToSync[0]);
+                }
                 result.postValue(Resource.success(null));
             } catch (IllegalArgumentException e) {
                 result.postValue(Resource.error(e.getMessage(), null));
@@ -333,175 +324,19 @@ public class InventoryRepository {
         return result;
     }
 
-    private void refreshFirebaseReferences() {
-        if (currentFirebaseUid == null || currentFirebaseUid.trim().isEmpty()) {
+    // --- Firebase Sync (solo respaldo, modo offline-first) ---
+
+    private void refreshFirebaseReferences(String firebaseUid) {
+        if (firebaseUid == null || firebaseUid.trim().isEmpty()) {
             userProductsRef = null;
             userMovementsRef = null;
+            currentFirebaseUid = "";
             return;
         }
-        userProductsRef = usersRootRef.child(currentFirebaseUid).child("products");
-        userMovementsRef = usersRootRef.child(currentFirebaseUid).child("movements");
-    }
-
-    private void writeProductToCloud(ProductEntity product) {
-        if (userProductsRef == null || product == null)
-            return;
-
-        String remoteId = product.getRemoteId();
-        if (remoteId == null || remoteId.trim().isEmpty()) {
-            remoteId = userProductsRef.push().getKey();
-            if (remoteId == null || remoteId.trim().isEmpty()) {
-                return;
-            }
-            product.setRemoteId(remoteId);
-            productDao.updateProduct(product);
-        }
-
-        Map<String, Object> payload = new HashMap<>();
-        payload.put("remoteId", remoteId);
-        payload.put("localId", product.getId());
-        payload.put("name", product.getName());
-        payload.put("category", product.getCategory());
-        payload.put("location", product.getLocation());
-        payload.put("price", product.getPrice());
-        payload.put("stock", product.getStock());
-        payload.put("bulk", product.isBulk());
-        payload.put("barcode", product.getBarcode());
-        payload.put("imageUrl", product.getImageUrl());
-        payload.put("createdAt", product.getCreatedAt());
-        payload.put("updatedAt", product.getUpdatedAt());
-        payload.put("userId", currentUserId);
-
-        final String remoteIdFinal = remoteId;
-        userProductsRef.child(remoteIdFinal).setValue(payload, (error, ref) -> {
-            if (error != null) {
-                Log.e(TAG, "Error guardando producto en Firebase: " + error.getMessage());
-            } else {
-                Log.d(TAG, "Producto sincronizado en Firebase: " + remoteIdFinal);
-            }
-        });
-    }
-
-    private void writeMovementToCloud(MovementEntity movement, ProductEntity product) {
-        if (userMovementsRef == null)
-            return;
-
-        String movementRemoteId = movement.getRemoteId();
-        if (movementRemoteId == null || movementRemoteId.trim().isEmpty()) {
-            movementRemoteId = userMovementsRef.push().getKey();
-        }
-        if (movementRemoteId == null || movementRemoteId.trim().isEmpty()) {
-            return;
-        }
-        final String remoteId = movementRemoteId;
-        movement.setRemoteId(movementRemoteId);
-        movementDao.updateRemoteId(movement.getId(), remoteId);
-
-        Map<String, Object> payload = new HashMap<>();
-        payload.put("remoteId", remoteId);
-        payload.put("localId", movement.getId());
-        payload.put("productId", movement.getProductId());
-        payload.put("productRemoteId", product.getRemoteId());
-        payload.put("productName", movement.getProductName());
-        payload.put("movementType", movement.getMovementType());
-        payload.put("quantity", movement.getQuantity());
-        payload.put("stockBefore", movement.getStockBefore());
-        payload.put("stockAfter", movement.getStockAfter());
-        payload.put("user", movement.getUser());
-        payload.put("notes", movement.getNotes());
-        payload.put("timestamp", movement.getTimestamp());
-        payload.put("userId", movement.getUserId());
-        payload.put("isCancelled", movement.isCancelled());
-        payload.put("cancelReason", movement.getCancelReason());
-        payload.put("cancelledAt", movement.getCancelledAt());
-
-        userMovementsRef.child(remoteId).setValue(payload, (error, ref) -> {
-            if (error != null) {
-                Log.e(TAG, "Error guardando movimiento en Firebase: " + error.getMessage());
-            } else {
-                Log.d(TAG, "Movimiento sincronizado en Firebase: " + remoteId);
-            }
-        });
-    }
-
-    private void writeMovementCancellationToCloud(
-            MovementEntity movement,
-            ProductEntity product) {
-        if (userMovementsRef == null || movement == null || product == null)
-            return;
-
-        Map<String, Object> cancellation = new HashMap<>();
-        cancellation.put("isCancelled", true);
-        cancellation.put("cancelReason", movement.getCancelReason());
-        cancellation.put("cancelledAt", movement.getCancelledAt());
-        String knownRemoteId = movement.getRemoteId();
-        if (knownRemoteId != null && !knownRemoteId.trim().isEmpty()) {
-            userMovementsRef.child(knownRemoteId).updateChildren(cancellation,
-                    (error, ref) -> logCancellationSyncError(error));
-            return;
-        }
-
-        userMovementsRef.orderByChild("timestamp").equalTo(movement.getTimestamp())
-                .addListenerForSingleValueEvent(new ValueEventListener() {
-                    @Override
-                    public void onDataChange(DataSnapshot snapshot) {
-                        String productName = movement.getProductName() == null
-                                ? ""
-                                : movement.getProductName();
-
-                        DataSnapshot fallbackMatch = null;
-                        for (DataSnapshot child : snapshot.getChildren()) {
-                            String productRemoteId = getStringValue(child, "productRemoteId", "");
-                            boolean sameProduct = productRemoteId.isEmpty()
-                                    ? productName.equals(getStringValue(
-                                            child, "productName", ""))
-                                    : productRemoteId.equals(product.getRemoteId());
-                            if (sameProduct
-                                    && movement.getMovementType().equals(
-                                            getStringValue(child, "movementType", ""))
-                                    && movement.getQuantity() == getIntValue(
-                                            child, "quantity", -1)
-                                    && productName.equals(
-                                            getStringValue(child, "productName", ""))) {
-                                if (getIntValue(child, "localId", -1) == movement.getId()) {
-                                    String remoteId = child.getKey();
-                                    if (remoteId != null) {
-                                        dbExecutor.execute(() -> movementDao.updateRemoteId(
-                                                movement.getId(), remoteId));
-                                    }
-                                    child.getRef().updateChildren(cancellation,
-                                            (error, ref) -> logCancellationSyncError(error));
-                                    return;
-                                }
-                                if (fallbackMatch == null)
-                                    fallbackMatch = child;
-                            }
-                        }
-                        if (fallbackMatch != null) {
-                            String remoteId = fallbackMatch.getKey();
-                            if (remoteId != null) {
-                                dbExecutor.execute(() -> movementDao.updateRemoteId(
-                                        movement.getId(), remoteId));
-                            }
-                            fallbackMatch.getRef().updateChildren(cancellation,
-                                    (error, ref) -> logCancellationSyncError(error));
-                        } else {
-                            Log.w(TAG, "No se encontró el movimiento anulado en Firebase.");
-                        }
-                    }
-
-                    @Override
-                    public void onCancelled(DatabaseError error) {
-                        Log.e(TAG, "Error buscando movimiento para anular en Firebase: "
-                                + error.getMessage());
-                    }
-                });
-    }
-
-    private void logCancellationSyncError(DatabaseError error) {
-        if (error != null) {
-            Log.e(TAG, "Error sincronizando anulación: " + error.getMessage());
-        }
+        currentFirebaseUid = firebaseUid;
+        usersRootRef.child(firebaseUid).keepSynced(true); // Firebase persistence
+        userProductsRef = usersRootRef.child(firebaseUid).child("products");
+        userMovementsRef = usersRootRef.child(firebaseUid).child("movements");
     }
 
     private void syncFromFirebaseUserData() {
@@ -564,7 +399,7 @@ public class InventoryRepository {
             @Override
             public void onCancelled(DatabaseError error) {
                 Log.w(TAG, "Lectura de productos cancelada: " + error.getMessage());
-                syncMovementsFromFirebase(movementsRef, syncUserId);
+                syncMovementsFromFirebase(userMovementsRef, currentUserId);
             }
         });
     }
@@ -620,7 +455,6 @@ public class InventoryRepository {
                                 movement.setUser(getStringValue(child, "user", "Sistema"));
                                 movement.setNotes(getStringValue(child, "notes", ""));
                                 movement.setTimestamp(timestamp > 0 ? timestamp : System.currentTimeMillis());
-                                movement.setUserId(syncUserId);
                                 movement.setRemoteId(child.getKey());
                                 movement.setCancelled(cancelled);
                                 movement.setCancelReason(cancelReason);
@@ -650,207 +484,164 @@ public class InventoryRepository {
         firebaseSyncState.postValue(false);
     }
 
-    public LiveData<List<MovementEntity>> getAllMovements() {
-        return movementDao.getAllMovements(currentUserId);
-    }
+    // --- Utilidades de Firebase (escritura de respaldo) ---
 
-    public LiveData<List<MovementEntity>> getMovementsByType(String type) {
-        return movementDao.getMovementsByType(type, currentUserId);
-    }
-
-    public LiveData<List<MovementEntity>> getMovementsByProduct(int productId) {
-        return movementDao.getMovementsByProduct(productId, currentUserId);
-    }
-
-    public void lookupBarcode(String barcode, BarcodeLookupCallback callback) {
-        if (barcode == null || barcode.trim().isEmpty()) {
-            callback.onNotFound();
+    private void writeProductToFirebase(ProductEntity product) {
+        if (userProductsRef == null || product == null)
             return;
-        }
-        String cleanBarcode = barcode.trim();
-        dbExecutor.execute(() -> {
-            ProductEntity local = productDao.getProductByBarcodeSync(cleanBarcode);
-            if (local != null) {
-                callback.onLocalFound(local);
+
+        String remoteId = product.getRemoteId();
+        if (remoteId == null || remoteId.trim().isEmpty()) {
+            remoteId = userProductsRef.push().getKey();
+            if (remoteId == null || remoteId.trim().isEmpty()) {
                 return;
             }
-            fetchFromBarcodeApis(cleanBarcode, 0, callback);
+            product.setRemoteId(remoteId);
+            productDao.updateProduct(product);
+        }
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("remoteId", remoteId);
+        payload.put("localId", product.getId());
+        payload.put("name", product.getName());
+        payload.put("category", product.getCategory());
+        payload.put("location", product.getLocation());
+        payload.put("price", product.getPrice());
+        payload.put("stock", product.getStock());
+        payload.put("bulk", product.isBulk());
+        payload.put("barcode", product.getBarcode());
+        payload.put("imageUrl", product.getImageUrl());
+        payload.put("createdAt", product.getCreatedAt());
+        payload.put("updatedAt", product.getUpdatedAt());
+        payload.put("userId", currentUserId);
+
+        userProductsRef.child(remoteId).setValue(payload, (error, ref) -> {
+            if (error != null) {
+                Log.e(TAG, "Error guardando producto en Firebase: " + error.getMessage());
+            } else {
+                Log.d(TAG, "Producto sincronizado en Firebase: " + remoteId);
+            }
         });
     }
 
-    private void fetchFromBarcodeApis(
-            String barcode,
-            int apiIndex,
-            BarcodeLookupCallback callback) {
-        OpenFoodFactsApi[] apis = {
-                openProductsFactsApi,
-                openFoodFactsApi,
-                openBeautyFactsApi
-        };
-        if (apiIndex >= apis.length) {
-            callback.onNotFound();
+    private void writeMovementToFirebase(MovementEntity movement, ProductEntity product) {
+        if (userMovementsRef == null)
+            return;
+
+        String movementRemoteId = movement.getRemoteId();
+        if (movementRemoteId == null || movementRemoteId.trim().isEmpty()) {
+            movementRemoteId = userMovementsRef.push().getKey();
+        }
+        if (movementRemoteId == null || movementRemoteId.trim().isEmpty()) {
             return;
         }
-        apis[apiIndex].getProductByBarcode(barcode).enqueue(new Callback<OpenFoodFactsResponse>() {
-            @Override
-            public void onResponse(
-                    Call<OpenFoodFactsResponse> call,
-                    Response<OpenFoodFactsResponse> response) {
-                if (response.isSuccessful() && response.body() != null
-                        && response.body().getStatus() == 1
-                        && response.body().getProduct() != null) {
-                    callback.onRemoteFound(response.body().getProduct());
-                    return;
-                }
-                fetchFromBarcodeApis(barcode, apiIndex + 1, callback);
-            }
+        final String remoteId = movementRemoteId;
+        movement.setRemoteId(movementRemoteId);
+        movementDao.updateRemoteId(movement.getId(), remoteId);
 
-            @Override
-            public void onFailure(Call<OpenFoodFactsResponse> call, Throwable t) {
-                Log.w(TAG, "Error consultando catálogo externo: " + t.getMessage());
-                fetchFromBarcodeApis(barcode, apiIndex + 1, callback);
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("remoteId", remoteId);
+        payload.put("localId", movement.getId());
+        payload.put("productId", movement.getProductId());
+        payload.put("productRemoteId", product.getRemoteId());
+        payload.put("productName", movement.getProductName());
+        payload.put("movementType", movement.getMovementType());
+        payload.put("quantity", movement.getQuantity());
+        payload.put("stockBefore", movement.getStockBefore());
+        payload.put("stockAfter", movement.getStockAfter());
+        payload.put("user", movement.getUser());
+        payload.put("notes", movement.getNotes());
+        payload.put("timestamp", movement.getTimestamp());
+        payload.put("userId", movement.getUserId());
+        payload.put("isCancelled", movement.isCancelled());
+        payload.put("cancelReason", movement.getCancelReason());
+        payload.put("cancelledAt", movement.getCancelledAt());
+
+        userMovementsRef.child(remoteId).setValue(payload, (error, ref) -> {
+            if (error != null) {
+                Log.e(TAG, "Error guardando movimiento en Firebase: " + error.getMessage());
+            } else {
+                Log.d(TAG, "Movimiento sincronizado en Firebase: " + remoteId);
             }
         });
     }
 
-    public interface BarcodeLookupCallback {
-        void onLocalFound(ProductEntity product);
+    private void writeMovementCancellationToFirebase(
+            MovementEntity movement,
+            ProductEntity product) {
+        if (userMovementsRef == null || movement == null || product == null)
+            return;
 
-        void onRemoteFound(OpenFoodFactsResponse.Product product);
-
-        void onNotFound();
-    }
-
-    public LiveData<Resource<OpenFoodFactsResponse>> fetchProductByBarcode(
-            String barcode,
-            String category
-    ) {
-        MutableLiveData<Resource<OpenFoodFactsResponse>> result = new MutableLiveData<>();
-        result.postValue(Resource.loading());
-
-        fetchProductFromCatalogs(barcode, getCatalogsForCategory(category), result);
-        return result;
-    }
-
-    private List<OpenFoodFactsApi> getCatalogsForCategory(String category) {
-        String normalizedCategory = category == null ? "" : category.toLowerCase(java.util.Locale.ROOT);
-        if (normalizedCategory.contains("ferreter")
-                || normalizedCategory.contains("farmacia")) {
-            return java.util.Arrays.asList(
-                    openProductsFactsApi,
-                    openFoodFactsApi,
-                    openBeautyFactsApi
-            );
-        }
-        if (normalizedCategory.contains("piel")
-                || normalizedCategory.contains("belleza")
-                || normalizedCategory.contains("cuidado personal")) {
-            return java.util.Arrays.asList(
-                    openBeautyFactsApi,
-                    openProductsFactsApi,
-                    openFoodFactsApi
-            );
-        }
-        return java.util.Arrays.asList(
-                openFoodFactsApi,
-                openProductsFactsApi,
-                openBeautyFactsApi
-        );
-    }
-
-    private void fetchProductFromCatalogs(
-            String barcode,
-            List<OpenFoodFactsApi> catalogs,
-            MutableLiveData<Resource<OpenFoodFactsResponse>> result
-    ) {
-        List<Call<OpenFoodFactsResponse>> calls = new ArrayList<>(catalogs.size());
-        for (OpenFoodFactsApi catalog : catalogs) {
-            calls.add(catalog.getProductByBarcode(barcode));
+        Map<String, Object> cancellation = new HashMap<>();
+        cancellation.put("isCancelled", true);
+        cancellation.put("cancelReason", movement.getCancelReason());
+        cancellation.put("cancelledAt", movement.getCancelledAt());
+        String knownRemoteId = movement.getRemoteId();
+        if (knownRemoteId != null && !knownRemoteId.trim().isEmpty()) {
+            userMovementsRef.child(knownRemoteId).updateChildren(cancellation,
+                    (error, ref) -> logCancellationSyncError(error));
+            return;
         }
 
-        AtomicInteger pendingRequests = new AtomicInteger(calls.size());
-        AtomicBoolean requestCompleted = new AtomicBoolean(false);
-        AtomicBoolean hadRequestFailure = new AtomicBoolean(false);
-
-        for (Call<OpenFoodFactsResponse> productCall : calls) {
-            productCall.enqueue(new Callback<OpenFoodFactsResponse>() {
+        userMovementsRef.orderByChild("timestamp").equalTo(movement.getTimestamp())
+                .addListenerForSingleValueEvent(new ValueEventListener() {
                     @Override
-                    public void onResponse(
-                            Call<OpenFoodFactsResponse> call,
-                            Response<OpenFoodFactsResponse> response
-                    ) {
-                        OpenFoodFactsResponse body = response.body();
-                        if (response.isSuccessful() && body != null && body.isFound()) {
-                            if (requestCompleted.compareAndSet(false, true)) {
-                                Log.d(TAG, "Producto encontrado para código: " + barcode);
-                                result.postValue(Resource.success(body));
-                                for (Call<OpenFoodFactsResponse> pendingCall : calls) {
-                                    if (pendingCall != call) {
-                                        pendingCall.cancel();
+                    public void onDataChange(DataSnapshot snapshot) {
+                        String productName = movement.getProductName() == null
+                                ? ""
+                                : movement.getProductName();
+
+                        DataSnapshot fallbackMatch = null;
+                        for (DataSnapshot child : snapshot.getChildren()) {
+                            String productRemoteId = getStringValue(child, "productRemoteId", "");
+                            boolean sameProduct = productRemoteId.isEmpty()
+                                    ? productName.equals(getStringValue(
+                                            child, "productName", ""))
+                                    : productRemoteId.equals(product.getRemoteId());
+                            if (sameProduct
+                                    && movement.getMovementType().equals(
+                                            getStringValue(child, "movementType", ""))
+                                    && movement.getQuantity() == getIntValue(
+                                            child, "quantity", -1)
+                                    && productName.equals(
+                                            getStringValue(child, "productName", ""))) {
+                                if (getIntValue(child, "localId", -1) == movement.getId()) {
+                                    String remoteId = child.getKey();
+                                    if (remoteId != null) {
+                                        // Actualizar local ID en Room
+                                        dbExecutor.execute(() -> movementDao.updateRemoteId(
+                                                movement.getId(), remoteId));
                                     }
+                                    child.getRef().updateChildren(cancellation,
+                                            (error, ref) -> logCancellationSyncError(error));
+                                    return;
                                 }
                             }
-                            return;
+                            if (fallbackMatch == null)
+                                fallbackMatch = child;
                         }
-
-                        boolean requestFailed = !response.isSuccessful() || body == null;
-                        if (requestFailed) {
-                            hadRequestFailure.set(true);
-                            Log.w(TAG, "Error de catálogo HTTP " + response.code()
-                                    + " al buscar código: " + barcode);
+                        if (fallbackMatch != null) {
+                            String remoteId = fallbackMatch.getKey();
+                            if (remoteId != null) {
+                                dbExecutor.execute(() -> movementDao.updateRemoteId(
+                                        movement.getId(), remoteId));
+                            }
+                            fallbackMatch.getRef().updateChildren(cancellation,
+                                    (error, ref) -> logCancellationSyncError(error));
+                        } else {
+                            Log.w(TAG, "No se encontró el movimiento anulado en Firebase.");
                         }
-                        finishCatalogRequest(
-                                pendingRequests,
-                                requestCompleted,
-                                hadRequestFailure,
-                                result
-                        );
                     }
 
                     @Override
-                    public void onFailure(Call<OpenFoodFactsResponse> call, Throwable error) {
-                        if (!call.isCanceled()) {
-                            hadRequestFailure.set(true);
-                            Log.w(TAG, "Fallo de red al buscar código: " + barcode, error);
-                        }
-                        finishCatalogRequest(
-                                pendingRequests,
-                                requestCompleted,
-                                hadRequestFailure,
-                                result
-                        );
+                    public void onCancelled(DatabaseError error) {
+                        Log.e(TAG, "Error buscando movimiento para anular en Firebase: "
+                                + error.getMessage());
                     }
                 });
-        }
     }
 
-    private void finishCatalogRequest(
-            AtomicInteger pendingRequests,
-            AtomicBoolean requestCompleted,
-            AtomicBoolean hadRequestFailure,
-            MutableLiveData<Resource<OpenFoodFactsResponse>> result
-    ) {
-        if (pendingRequests.decrementAndGet() == 0
-                && requestCompleted.compareAndSet(false, true)) {
-            String message = hadRequestFailure.get()
-                    ? "No se pudo consultar el catálogo. Revisa tu conexión e intenta de nuevo."
-                    : "Producto no encontrado en los catálogos. Completa los datos y agrega una imagen.";
-            result.postValue(Resource.error(message, null));
-        }
-    }
-
-    public void cleanupNonPaidAndCancelledRecords() {
-        dbExecutor.execute(() -> {
-            database.paymentDao().deleteAllCancelledPayments();
-            movementDao.deleteAllCancelledMovements();
-        });
-    }
-
-    public LiveData<List<MovementEntity>> getMovementsByDateRange(
-            long startTimestamp, long endTimestamp
-    ) {
-        return movementDao.getMovementsByDateRange(startTimestamp, endTimestamp, currentUserId);
-    }
+    // --- Utilidades helpers (igual que antes) ---
 
     private String getStringValue(DataSnapshot snapshot, String key, String fallback) {
         Object value = snapshot.child(key).getValue();
@@ -911,8 +702,83 @@ public class InventoryRepository {
             return (Boolean) value;
         }
         if (value != null) {
-            return Boolean.parseBoolean(String.valueOf(value).trim());
+            try {
+                return Boolean.parseBoolean(String.valueOf(value).trim());
+            } catch (NumberFormatException ignored) {
+                return fallback;
+            }
         }
         return fallback;
+    }
+
+    // --- Operaciones publicas ---
+
+    public LiveData<List<MovementEntity>> getAllMovements() {
+        return movementDao.getAllMovements(currentUserId);
+    }
+
+    public LiveData<List<MovementEntity>> getMovementsByType(String type) {
+        return movementDao.getMovementsByType(type, currentUserId);
+    }
+
+    public LiveData<List<MovementEntity>> getMovementsByProduct(int productId) {
+        return movementDao.getMovementsByProduct(productId, currentUserId);
+    }
+
+    public void lookupBarcode(String barcode, BarcodeLookupCallback callback) {
+        if (barcode == null || barcode.trim().isEmpty()) {
+            callback.onNotFound();
+            return;
+        }
+        String cleanBarcode = barcode.trim();
+        dbExecutor.execute(() -> {
+            ProductEntity local = productDao.getProductByBarcodeSync(cleanBarcode);
+            if (local != null) {
+                callback.onLocalFound(local);
+                return;
+            }
+            // En modo offline-first, intentamos búsqueda simple sin APIs externas
+            // El catálogo OpenFoodFacts queda como opcional posterior
+            callback.onNotFound();
+        });
+    }
+
+    public interface BarcodeLookupCallback {
+        void onLocalFound(ProductEntity product);
+
+        void onRemoteFound(Object product);
+
+        void onNotFound();
+    }
+
+    public LiveData<List<MovementEntity>> getMovementsByDateRange(
+            long startTimestamp, long endTimestamp
+    ) {
+        return movementDao.getMovementsByDateRange(startTimestamp, endTimestamp, currentUserId);
+    }
+
+    public LiveData<Resource<OpenFoodFactsResponse>> fetchProductByBarcode(
+            String barcode,
+            String category
+    ) {
+        MutableLiveData<Resource<OpenFoodFactsResponse>> result = new MutableLiveData<>();
+        result.postValue(Resource.loading());
+        // En modo offline-first, consultamos solo la base local
+        ProductEntity local = productDao.getProductByBarcodeSync(barcode);
+        if (local != null) {
+            result.postValue(Resource.success(new OpenFoodFactsResponse(
+                    1, "Encontrado localmente", local.getName(), local.getPrice()
+            )));
+        } else {
+            result.postValue(Resource.error(
+                    "Producto no encontrado localmente. Agrega el producto manualmente.",
+                    null));
+        }
+        return result;
+    }
+
+    public void cleanupNonPaidAndCancelledRecords() {
+        database.paymentDao().deleteAllCancelledPayments();
+        movementDao.deleteAllCancelledMovements();
     }
 }

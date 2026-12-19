@@ -93,6 +93,23 @@
                     android:scheme="ferrestock"
                     android:host="pago" />
             </intent-filter>
+            <!-- Deep links para retorno de Khipu Developer Simulator -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="ferrestock"
+                    android:host="pago-exitoso" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="ferrestock"
+                    android:host="pago-cancelado" />
+            </intent-filter>
         </activity>
 
         <!-- Escáner ZXing con orientación libre (vertical y horizontal) -->

@@ -1,37 +1,39 @@
 package com.example.myapplication.network;
 
-import com.example.myapplication.BuildConfig;
-import com.example.myapplication.network.api.ApiService;
+import android.content.Context;
+import android.util.Log;
 
-import java.net.URI;
+import androidx.room.Room;
 
-import retrofit2.Retrofit;
-import retrofit2.converter.gson.GsonConverterFactory;
+import com.example.myapplication.config.AppConfigManager;
+import com.example.myapplication.data.local.AppDatabase;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Cliente retirado: ya no hay conexión HTTP al backend de Render.
+ * La aplicación es 100% Offline-First usando Room para persistencia local.
+ * Mantemos la clase con mínimo cambio para no romper imports, pero sin URL de backend.
+ */
 public final class RetrofitClient {
 
-    public static final String BASE_URL = BuildConfig.BACKEND_BASE_URL;
+    private RetrofitClient() { /*Singleton unused*/ }
 
-    public static ApiService getApiService() {
-        return createApiService(BASE_URL);
-    }
-
-    public static ApiService getApiService(String baseUrl) {
-        return createApiService(baseUrl);
-    }
-
-    private static ApiService createApiService(String baseUrl) {
-        URI uri = URI.create(baseUrl);
-        if (uri.getHost() == null || !"https".equalsIgnoreCase(uri.getScheme())
-                || uri.getRawQuery() != null || uri.getRawFragment() != null) {
-            throw new IllegalArgumentException(
-                    "Configura una URL HTTPS pública para el backend de pagos.");
+    /**
+     * Ya no existe BASE_URL de backend. La aplicación gestiona pagos Khipu
+     * mediante deep links y guarda el estado en Room + Firebase persistence.
+     */
+    public static void verifyKhipuConfiguration(Context context) {
+        // Verificar que la Khipu API Key esté configurada
+        AppConfigManager config = new AppConfigManager(context);
+        String apiKey = config.getKhipuApiKey();
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            Log.w(TAG, "KHIPU_API_KEY no configurada - la app funcionará en modo demo limitado");
+        } else {
+            Log.i(TAG, "KHIPU_API_KEY configurada correctamente");
         }
-        String normalized = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
-        return new Retrofit.Builder()
-                .baseUrl(normalized)
-                .addConverterFactory(GsonConverterFactory.create())
-                .build()
-                .create(ApiService.class);
     }
+
+    private static final String TAG = "RetrofitClient";
 }

@@ -492,8 +492,8 @@ public class HomeActivity extends AppCompatActivity {
                 ? themeNames[theme]
                 : themeNames[AppThemeManager.THEME_SYSTEM]);
         branchSummary.setText(AppPreferencesManager.getBranchName(this));
-        String backendUrl = new AppConfigManager(this).getBackendBaseUrl();
-        backendSummary.setText(backendUrl.isEmpty() ? "No configurado" : backendUrl);
+        // En modo Offline-First no mostramos URL de backend remoto
+        backendSummary.setText("Modo offline");
         int shortcutCount = AppPreferencesManager.getVisibleShortcuts(this).size();
         shortcutsSummary.setText(shortcutCount + (shortcutCount == 1
                 ? " acceso visible"
@@ -501,44 +501,12 @@ public class HomeActivity extends AppCompatActivity {
     }
 
     private void showBackendUrlEditor(TextView backendSummary) {
-        TextInputLayout inputLayout = new TextInputLayout(this);
-        inputLayout.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
-        inputLayout.setHint("https://tu-backend-publico");
-        int horizontalPadding = (int) (24 * getResources().getDisplayMetrics().density);
-        inputLayout.setPadding(horizontalPadding, 0, horizontalPadding, 0);
-
-        TextInputEditText input = new TextInputEditText(inputLayout.getContext());
-        input.setSingleLine(true);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(512)});
-        input.setText(new AppConfigManager(this).getBackendBaseUrl());
-        inputLayout.addView(input, new TextInputLayout.LayoutParams(
-                TextInputLayout.LayoutParams.MATCH_PARENT,
-                TextInputLayout.LayoutParams.WRAP_CONTENT
-        ));
-
-        AlertDialog editor = new AlertDialog.Builder(this)
-                .setTitle("Backend de pagos Khipu")
-                .setMessage("Ingresa la URL HTTPS pública. La clave Khipu se configura solo en el servidor.")
-                .setView(inputLayout)
-                .setPositiveButton("Guardar", null)
-                .setNegativeButton("Cancelar", null)
-                .create();
-        editor.setOnShowListener(ignored ->
-                editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-                    String backendUrl = input.getText() == null
-                            ? ""
-                            : input.getText().toString().trim();
-                    AppConfigManager config = new AppConfigManager(this);
-                    if (!config.setBackendBaseUrl(backendUrl)) {
-                        inputLayout.setError("Usa una URL HTTPS pública válida.");
-                        return;
-                    }
-                    String savedUrl = config.getBackendBaseUrl();
-                    backendSummary.setText(savedUrl.isEmpty() ? "No configurado" : savedUrl);
-                    editor.dismiss();
-                }));
-        editor.show();
+        // En modo Offline-First ya no es necesario configurar un backend URL.
+        // Los pagos Khipu se procesan mediante deep links locales y Room persistence.
+        backendSummary.setText("Modo offline activo");
+        Snackbar.make(backendSummary,
+                "La aplicación funciona en modo 100% Offline-First. Sin dependencia de servidor Render.",
+                Snackbar.LENGTH_LONG).show();
     }
 
     private void showThemePreferenceDialog() {

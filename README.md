@@ -36,3 +36,13 @@ Ejecutar pruebas unitarias:
 ```bat
 gradlew.bat :app:testDebugUnitTest
 ```
+
+## Integracion futura de pagos
+
+La app incluye un contrato neutral para recibir confirmaciones de pago desde:
+
+- API o webhook web.
+- Una maquina que comparta datos en red local.
+- Un QR o archivo exportado.
+
+Los tres adaptadores estan preparados pero deshabilitados hasta que exista una conexion real. Cuando se configure uno, un evento confirmado se procesara una sola vez y descontara el stock de forma atomica. Los pagos pendientes o cancelados no modificaran el inventario.

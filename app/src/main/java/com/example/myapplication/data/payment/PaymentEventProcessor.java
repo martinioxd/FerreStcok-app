@@ -3,7 +3,12 @@ package com.example.myapplication.data.payment;
 import com.example.myapplication.data.local.AppDatabase;
 import com.example.myapplication.data.local.entity.ProcessedPaymentEventEntity;
 import com.example.myapplication.data.local.entity.ProductEntity;
+import com.example.myapplication.data.local.entity.MovementEntity;
 import com.example.myapplication.data.repository.InventoryRepository;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public final class PaymentEventProcessor {
 
@@ -11,12 +16,19 @@ public final class PaymentEventProcessor {
     }
 
     public static boolean process(AppDatabase database, int userId, PaymentEvent event) {
+        return !processAndGetMovements(database, userId, event).isEmpty();
+    }
+
+    public static List<MovementEntity> processAndGetMovements(
+            AppDatabase database,
+            int userId,
+            PaymentEvent event) {
         if (database == null || event == null
                 || event.getStatus() != PaymentEventStatus.CONFIRMED) {
-            return false;
+            return Collections.emptyList();
         }
 
-        final boolean[] processed = new boolean[]{false};
+        final List<MovementEntity> movements = new ArrayList<>();
         try {
             database.runInTransaction(() -> {
                 ProcessedPaymentEventEntity existing =
@@ -63,15 +75,16 @@ public final class PaymentEventProcessor {
                                 "El producto del pago no existe o no pertenece al usuario.");
                     }
 
-                    InventoryRepository.applyMovementAtomically(
+                    MovementEntity movement = InventoryRepository.applyMovementAtomically(
                             database,
                             userId,
                             product.getId(),
                             item.getQuantity(),
-                            com.example.myapplication.data.local.entity.MovementEntity.TYPE_SALIDA,
+                            MovementEntity.TYPE_SALIDA,
                             "Pago " + event.getExternalPaymentId(),
                             "Descuento automatico desde " + event.getSource().name(),
                             timestamp);
+                    movements.add(movement);
                 }
 
                 database.processedPaymentEventDao().markProcessed(
@@ -79,14 +92,14 @@ public final class PaymentEventProcessor {
                         "CONFIRMED",
                         timestamp,
                         null);
-                processed[0] = true;
             });
         } catch (RuntimeException error) {
             recordFailure(database, event, error.getMessage());
-            return false;
+            movements.clear();
+            return Collections.emptyList();
         }
 
-        return processed[0];
+        return new ArrayList<>(movements);
     }
 
     private static ProductEntity resolveProduct(

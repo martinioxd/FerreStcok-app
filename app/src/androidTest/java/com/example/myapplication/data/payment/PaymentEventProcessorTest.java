@@ -48,6 +48,21 @@ public class PaymentEventProcessorTest {
     }
 
     @Test
+    public void confirmedEventReturnsMovementsForPostCommitSync() {
+        int productId = insertProduct("Cemento", "123", 10, 7);
+        PaymentEvent event = confirmedEvent("pay-sync",
+                Collections.singletonList(new PaymentEventItem(productId, "", 3, 1250L)));
+
+        java.util.List<com.example.myapplication.data.local.entity.MovementEntity> movements =
+                PaymentEventProcessor.processAndGetMovements(database, 7, event);
+
+        assertEquals(1, movements.size());
+        assertEquals(com.example.myapplication.data.local.entity.MovementEntity.TYPE_SALIDA,
+                movements.get(0).getMovementType());
+        assertEquals(7, movements.get(0).getStockAfter());
+    }
+
+    @Test
     public void insufficientStockRollsBackWholeEvent() {
         int productId = insertProduct("Cemento", "123", 2, 7);
         PaymentEvent event = confirmedEvent("pay-2",

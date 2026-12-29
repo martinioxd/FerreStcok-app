@@ -11,6 +11,8 @@ import com.example.myapplication.data.local.dao.MovementDao;
 import com.example.myapplication.data.local.dao.ProductDao;
 import com.example.myapplication.data.local.entity.MovementEntity;
 import com.example.myapplication.data.local.entity.ProductEntity;
+import com.example.myapplication.data.payment.PaymentEvent;
+import com.example.myapplication.data.payment.PaymentEventProcessor;
 import com.example.myapplication.data.remote.model.OpenFoodFactsResponse;
 import com.example.myapplication.util.Resource;
 import com.google.firebase.database.DataSnapshot;
@@ -195,6 +197,32 @@ public class InventoryRepository {
             } catch (Exception e) {
                 Log.e(TAG, "Error al registrar movimiento", e);
                 result.postValue(Resource.error("Error interno: " + e.getMessage(), null));
+            }
+        });
+
+        return result;
+    }
+
+    public LiveData<Resource<Boolean>> processPaymentEvent(PaymentEvent event) {
+        MutableLiveData<Resource<Boolean>> result = new MutableLiveData<>();
+        result.postValue(Resource.loading());
+
+        dbExecutor.execute(() -> {
+            try {
+                List<MovementEntity> movements =
+                        PaymentEventProcessor.processAndGetMovements(
+                                database, currentUserId, event);
+
+                for (MovementEntity movement : movements) {
+                    ProductEntity product = productDao.getProductByIdSync(
+                            movement.getProductId(), currentUserId);
+                    writeMovementToFirebase(movement, product);
+                }
+
+                result.postValue(Resource.success(!movements.isEmpty()));
+            } catch (RuntimeException error) {
+                Log.e(TAG, "Error al procesar el evento de pago", error);
+                result.postValue(Resource.error(error.getMessage(), null));
             }
         });
 

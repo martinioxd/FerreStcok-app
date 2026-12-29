@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * - Persistencia local con Room (base SQLite local).
  * - Firebase Realtime Database con persistence activada (modo offline).
  * - Sincronización opcional solo para respaldo, nunca operación crítica.
- * - Sin dependencia de servidores externos (Render/MariaDB).
+ * - Sin dependencia de servidores externos de pagos.
  * - Todos los cálculos de stock se hacen localmente y después se
  *   propagan a Firebase de forma atómica.
  * </p>

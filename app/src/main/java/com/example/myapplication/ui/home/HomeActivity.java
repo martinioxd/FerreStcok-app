@@ -558,7 +558,7 @@ public class HomeActivity extends AppCompatActivity {
                 AppPreferencesManager.SHORTCUT_PRICE_LOOKUP
         };
         String[] labels = {
-                "Productos", "Salidas", "Reportes financieros", "Mermas",
+                "Productos", "Salidas", "Reportes de inventario", "Mermas",
                 "Entrada nueva", "Salida nueva", "Configuración", "Ayuda",
                 "Consulta de precios"
         };

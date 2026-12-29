@@ -15,6 +15,10 @@ public final class PaymentEventProcessor {
     private PaymentEventProcessor() {
     }
 
+    public static boolean shouldIgnoreExistingEvent(String status) {
+        return status != null;
+    }
+
     public static boolean process(AppDatabase database, int userId, PaymentEvent event) {
         return !processAndGetMovements(database, userId, event).isEmpty();
     }
@@ -35,7 +39,7 @@ public final class PaymentEventProcessor {
                         database.processedPaymentEventDao()
                                 .getByExternalPaymentId(event.getExternalPaymentId());
                 if (existing != null
-                        && !"FAILED".equals(existing.getStatus())) {
+                        && shouldIgnoreExistingEvent(existing.getStatus())) {
                     return;
                 }
 

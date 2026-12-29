@@ -6,6 +6,7 @@ import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class PaymentEventTest {
 
@@ -68,5 +69,12 @@ public class PaymentEventTest {
                 null,
                 1730000000000L,
                 Collections.singletonList(new PaymentEventItem(42, "", 1, 1250L))));
+    }
+
+    @Test
+    public void failedEventCannotBeAutomaticallyReprocessed() {
+        assertTrue(PaymentEventProcessor.shouldIgnoreExistingEvent("FAILED"));
+        assertTrue(PaymentEventProcessor.shouldIgnoreExistingEvent("CONFIRMED"));
+        assertTrue(PaymentEventProcessor.shouldIgnoreExistingEvent("PROCESSING"));
     }
 }

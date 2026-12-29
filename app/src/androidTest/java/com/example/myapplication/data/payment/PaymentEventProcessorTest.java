@@ -63,6 +63,24 @@ public class PaymentEventProcessorTest {
     }
 
     @Test
+    public void failedEventIsNotReprocessedAfterStockChanges() {
+        int productId = insertProduct("Cemento", "123", 1, 7);
+        PaymentEvent event = confirmedEvent("pay-failed",
+                Collections.singletonList(new PaymentEventItem(productId, "", 2, 1250L)));
+
+        assertFalse(PaymentEventProcessor.process(database, 7, event));
+
+        database.productDao().updateStock(
+                productId,
+                10,
+                System.currentTimeMillis());
+
+        assertFalse(PaymentEventProcessor.process(database, 7, event));
+        assertEquals(10, database.productDao().getProductByIdSync(productId, 7).getStock());
+        assertTrue(database.movementDao().getAllMovementsSyncByUser(7).isEmpty());
+    }
+
+    @Test
     public void insufficientStockRollsBackWholeEvent() {
         int productId = insertProduct("Cemento", "123", 2, 7);
         PaymentEvent event = confirmedEvent("pay-2",

@@ -58,6 +58,9 @@ public interface ProductDao {
     ProductEntity getProductByBarcodeSync(String barcode);
 
     @Query("SELECT * FROM products WHERE barcode = :barcode AND user_id = :userId LIMIT 1")
+    ProductEntity getProductByBarcodeSync(String barcode, int userId);
+
+    @Query("SELECT * FROM products WHERE barcode = :barcode AND user_id = :userId LIMIT 1")
     LiveData<ProductEntity> observeProductByBarcodeForUser(String barcode, int userId);
 
     @Query("SELECT * FROM products WHERE remote_id = :remoteId LIMIT 1")

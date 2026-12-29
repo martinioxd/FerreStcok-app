@@ -201,7 +201,7 @@ public class InventoryRepository {
         return result;
     }
 
-    static MovementEntity applyMovementAtomically(
+    public static MovementEntity applyMovementAtomically(
             AppDatabase database,
             int userId,
             int productId,

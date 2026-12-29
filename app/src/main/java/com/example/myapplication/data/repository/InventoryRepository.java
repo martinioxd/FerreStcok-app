@@ -275,6 +275,73 @@ public class InventoryRepository {
         return savedMovement[0];
     }
 
+    static CancelledOutput cancelOutputMovementAtomically(
+            AppDatabase database,
+            int userId,
+            int movementId,
+            String reason,
+            long cancelledAt) {
+        final CancelledOutput[] result = new CancelledOutput[1];
+        database.runInTransaction(() -> {
+            MovementEntity movement = database.movementDao()
+                    .getMovementByIdSync(movementId, userId);
+            if (movement == null
+                    || !MovementEntity.TYPE_SALIDA.equals(movement.getMovementType())) {
+                throw new IllegalArgumentException("La salida ya no está disponible.");
+            }
+            if (movement.isCancelled()) {
+                throw new IllegalArgumentException("Esta salida ya fue anulada.");
+            }
+            if (movement.getQuantity() <= 0) {
+                throw new IllegalArgumentException("La cantidad de la salida no es válida.");
+            }
+
+            ProductEntity product = database.productDao()
+                    .getProductByIdSync(movement.getProductId(), userId);
+            if (product == null) {
+                throw new IllegalArgumentException(
+                        "No se encontró el producto asociado a esta salida.");
+            }
+            if (product.getStock() > Integer.MAX_VALUE - movement.getQuantity()) {
+                throw new IllegalArgumentException(
+                        "No se puede reponer la salida: el stock excedería el máximo permitido.");
+            }
+
+            int restoredStock = product.getStock() + movement.getQuantity();
+            int updatedRows = database.productDao().updateStockIfMatches(
+                    product.getId(), userId, product.getStock(),
+                    restoredStock, cancelledAt);
+            if (updatedRows != 1) {
+                throw new IllegalArgumentException(
+                        "El stock cambió mientras se anulaba la salida.");
+            }
+
+            int cancelledRows = database.movementDao().markOutputCancelled(
+                    movementId, userId, reason, cancelledAt);
+            if (cancelledRows != 1) {
+                throw new IllegalArgumentException("Esta salida ya fue anulada.");
+            }
+
+            movement.setCancelled(true);
+            movement.setCancelReason(reason);
+            movement.setCancelledAt(cancelledAt);
+            product.setStock(restoredStock);
+            product.setUpdatedAt(cancelledAt);
+            result[0] = new CancelledOutput(movement, product);
+        });
+        return result[0];
+    }
+
+    static final class CancelledOutput {
+        final MovementEntity movement;
+        final ProductEntity product;
+
+        CancelledOutput(MovementEntity movement, ProductEntity product) {
+            this.movement = movement;
+            this.product = product;
+        }
+    }
+
     public LiveData<Resource<Void>> cancelOutputMovement(int movementId, String reason) {
         MutableLiveData<Resource<Void>> result = new MutableLiveData<>();
         result.postValue(Resource.loading());
@@ -289,51 +356,11 @@ public class InventoryRepository {
                     throw new IllegalArgumentException("Indica un motivo de hasta 120 caracteres.");
                 }
 
-                database.runInTransaction(() -> {
-                    MovementEntity movement = movementDao.getMovementByIdSync(movementId, operationUserId);
-                    if (movement == null
-                            || !MovementEntity.TYPE_SALIDA.equals(movement.getMovementType())) {
-                        throw new IllegalArgumentException("La salida ya no está disponible.");
-                    }
-                    if (movement.isCancelled()) {
-                        throw new IllegalArgumentException("Esta salida ya fue anulada.");
-                    }
-                    if (movement.getQuantity() <= 0) {
-                        throw new IllegalArgumentException("La cantidad de la salida no es válida.");
-                    }
-
-                    long cancelledAt = System.currentTimeMillis();
-                    int deleted = movementDao.deleteMovementById(movementId, operationUserId);
-                    if (deleted != 1) {
-                        throw new IllegalArgumentException("Esta salida ya fue anulada.");
-                    }
-
-                    ProductEntity product = productDao.getProductByIdSync(movement.getProductId());
-                    if (product == null || product.getUserId() != operationUserId) {
-                        throw new IllegalArgumentException(
-                                "No se encontró el producto asociado a esta salida.");
-                    }
-                    if (product.getStock() > Integer.MAX_VALUE - movement.getQuantity()) {
-                        throw new IllegalArgumentException(
-                                "No se puede reponer la salida: el stock excedería el máximo permitido.");
-                    }
-
-                    if (movement.getStockBefore() > movement.getStockAfter()
-                            && product.getStock() < movement.getStockBefore()) {
-                        int restoredStock = Math.min(
-                                movement.getStockBefore(),
-                                product.getStock() + movement.getQuantity());
-                        product.setStock(restoredStock);
-                        product.setUpdatedAt(cancelledAt);
-                        productDao.updateStock(product.getId(), restoredStock, cancelledAt);
-                        productToSync[0] = product;
-                    }
-
-                    movement.setCancelled(true);
-                    movement.setCancelReason(normalizedReason);
-                    movement.setCancelledAt(cancelledAt);
-                    movementToSync[0] = movement;
-                });
+                CancelledOutput cancelled = cancelOutputMovementAtomically(
+                        database, operationUserId, movementId, normalizedReason,
+                        System.currentTimeMillis());
+                movementToSync[0] = cancelled.movement;
+                productToSync[0] = cancelled.product;
 
                 // Actualizar Firebase como respaldo
                 if (movementToSync[0] != null) {

@@ -99,6 +99,23 @@ public class InventoryRepositoryMovementTest {
         assertTrue(database.movementDao().getAllMovementsSyncByUser(7).isEmpty());
     }
 
+    @Test
+    public void cancellingOutputRestoresQuantityToCurrentStock() {
+        ProductEntity product = insertProduct(10, 7);
+        MovementEntity movement = InventoryRepository.applyMovementAtomically(
+                database, 7, product.getId(), 3, MovementEntity.TYPE_SALIDA,
+                "Operador", "Salida", 1005L);
+        database.productDao().updateStock(product.getId(), 12, 1006L);
+
+        InventoryRepository.cancelOutputMovementAtomically(
+                database, 7, movement.getId(), "Pedido cancelado", 1007L);
+
+        assertEquals(15, database.productDao()
+                .getProductByIdSync(product.getId(), 7).getStock());
+        assertTrue(database.movementDao()
+                .getMovementByIdSync(movement.getId(), 7).isCancelled());
+    }
+
     private ProductEntity insertProduct(int stock, int userId) {
         ProductEntity product = new ProductEntity();
         product.setName("Producto");

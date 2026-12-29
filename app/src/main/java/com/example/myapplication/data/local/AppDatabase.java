@@ -10,8 +10,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
 
 import com.example.myapplication.data.local.dao.MovementDao;
 import com.example.myapplication.data.local.dao.ProductDao;
+import com.example.myapplication.data.local.dao.ProcessedPaymentEventDao;
 import com.example.myapplication.data.local.dao.UserDao;
 import com.example.myapplication.data.local.entity.MovementEntity;
+import com.example.myapplication.data.local.entity.ProcessedPaymentEventEntity;
 import com.example.myapplication.data.local.entity.ProductEntity;
 import com.example.myapplication.data.local.entity.UserEntity;
 
@@ -19,9 +21,10 @@ import com.example.myapplication.data.local.entity.UserEntity;
     entities = {
         ProductEntity.class,
         MovementEntity.class,
-        UserEntity.class
+        UserEntity.class,
+        ProcessedPaymentEventEntity.class
     },
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -33,6 +36,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract ProductDao productDao();
     public abstract MovementDao movementDao();
     public abstract UserDao userDao();
+    public abstract ProcessedPaymentEventDao processedPaymentEventDao();
 
     static final Migration MIGRATION_1_2 = new Migration(1, 2) {
         @Override
@@ -132,6 +136,22 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    public static final Migration MIGRATION_7_8 = new Migration(7, 8) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL(
+                "CREATE TABLE IF NOT EXISTS `processed_payment_events` (" +
+                "`external_payment_id` TEXT NOT NULL, " +
+                "`source` TEXT, " +
+                "`status` TEXT, " +
+                "`received_at` INTEGER NOT NULL, " +
+                "`processed_at` INTEGER NOT NULL, " +
+                "`error_message` TEXT, " +
+                "PRIMARY KEY(`external_payment_id`))"
+            );
+        }
+    };
+
     public static AppDatabase getInstance(Context context) {
         if (instance == null) {
             synchronized (AppDatabase.class) {
@@ -142,7 +162,8 @@ public abstract class AppDatabase extends RoomDatabase {
                             DATABASE_NAME
                         )
                         .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
-                                MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                                MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+                                MIGRATION_7_8)
                         .build();
                 }
             }

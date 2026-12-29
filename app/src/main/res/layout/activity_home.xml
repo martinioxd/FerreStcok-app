@@ -227,7 +227,7 @@
                 </LinearLayout>
             </FrameLayout>
 
-            <!-- 3. Reportes financieros -->
+            <!-- 3. Reportes de inventario -->
             <FrameLayout
                 android:id="@+id/card_informes"
                 android:layout_width="0dp"
@@ -258,7 +258,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="REPORTES FINANCIEROS"
+                        android:text="REPORTES DE INVENTARIO"
                         android:textSize="14sp"
                         android:maxLines="2"
                         android:textStyle="bold"
@@ -272,7 +272,7 @@
                         android:id="@+id/tv_informes_count"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Pagos confirmados del mes"
+                        android:text="Historial de movimientos"
                         android:textSize="12sp"
                         android:maxLines="2"
                         android:textColor="@color/neu_card_secondary"

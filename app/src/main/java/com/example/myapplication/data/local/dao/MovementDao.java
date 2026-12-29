@@ -8,7 +8,6 @@ import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
 
 import com.example.myapplication.data.local.entity.MovementEntity;
-import com.example.myapplication.data.local.entity.SaleMovementRow;
 
 import java.util.List;
 
@@ -36,13 +35,6 @@ public interface MovementDao {
     @Query("SELECT * FROM movements WHERE timestamp BETWEEN :startTimestamp AND :endTimestamp AND user_id = :userId AND is_cancelled = 0 ORDER BY timestamp DESC")
     LiveData<List<MovementEntity>> getMovementsByDateRange(long startTimestamp, long endTimestamp, int userId);
 
-    @Query("SELECT m.id AS movementId, m.timestamp AS timestamp, m.product_name AS productName, " +
-            "m.quantity AS quantity, p.price AS unitPrice " +
-            "FROM movements m INNER JOIN products p ON p.id = m.product_id " +
-            "WHERE m.movement_type = 'SALIDA' AND m.user_id = :userId AND p.user_id = :userId " +
-            "AND m.is_cancelled = 0 " +
-            "AND m.timestamp BETWEEN :startTimestamp AND :endTimestamp ORDER BY m.timestamp DESC")
-    List<SaleMovementRow> getSaleMovements(long startTimestamp, long endTimestamp, int userId);
 
     @Query("SELECT * FROM movements WHERE is_cancelled = 0 ORDER BY timestamp DESC LIMIT :limit")
     LiveData<List<MovementEntity>> getRecentMovements(int limit);

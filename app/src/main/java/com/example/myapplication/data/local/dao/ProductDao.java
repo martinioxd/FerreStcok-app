@@ -42,6 +42,9 @@ public interface ProductDao {
     @Query("SELECT * FROM products WHERE id = :productId LIMIT 1")
     ProductEntity getProductByIdSync(int productId);
 
+    @Query("SELECT * FROM products WHERE id = :productId AND user_id = :userId LIMIT 1")
+    ProductEntity getProductByIdSync(int productId, int userId);
+
     @Query("SELECT * FROM products WHERE user_id = :userId AND (" +
            "name LIKE '%' || :query || '%' OR " +
            "category LIKE '%' || :query || '%') " +
@@ -62,6 +65,11 @@ public interface ProductDao {
 
     @Query("UPDATE products SET stock = :newStock, updated_at = :updatedAt WHERE id = :productId")
     void updateStock(int productId, int newStock, long updatedAt);
+
+    @Query("UPDATE products SET stock = :newStock, updated_at = :updatedAt " +
+           "WHERE id = :productId AND user_id = :userId AND stock = :expectedStock")
+    int updateStockIfMatches(int productId, int userId, int expectedStock,
+                             int newStock, long updatedAt);
 
     @Query("UPDATE products SET stock = :newStock, updated_at = :updatedAt WHERE stock = :oldStock")
     int updateStockWhereEquals(int oldStock, int newStock, long updatedAt);

@@ -16,7 +16,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.lifecycle.LiveData;
 
 import com.example.myapplication.R;
-import com.example.myapplication.config.AppConfigManager;
 import com.example.myapplication.config.AppPreferencesManager;
 import com.example.myapplication.config.AppThemeManager;
 import com.example.myapplication.data.local.AppDatabase;
@@ -45,7 +44,7 @@ import java.util.Set;
  * Navegación configurada:
  *  - PRODUCTOS      → DashboardActivity  (inventario completo)
  *  - DOCUMENTOS     → HistoryActivity    (historial: todas las salidas registradas)
- *  - INFORMES       → Reporte financiero de pagos Khipu
+ *  - INFORMES       → Historial de movimientos de inventario
  *  - GASTOS         → HistoryActivity    (filtrado por MERMA)
  *  - ENTRADA NUEVA  → FormActivity       (agregar producto al inventario)
  *  - SALIDA NUEVA   → SalidaNuevaActivity(registrar despacho de stock)
@@ -155,7 +154,7 @@ public class HomeActivity extends AppCompatActivity {
         documentCount.observe(this,
                 count -> tvDocumentosCount.setText(formatCount(count, "registro", "registros")));
 
-        tvInformesCount.setText("Pagos confirmados del mes");
+        tvInformesCount.setText("Historial de movimientos");
 
         database.movementDao()
                 .observeMovementCountByType(MovementEntity.TYPE_MERMA, userId)
@@ -437,9 +436,8 @@ public class HomeActivity extends AppCompatActivity {
 
         TextView themeSummary = settingsView.findViewById(R.id.setting_theme_summary);
         TextView branchSummary = settingsView.findViewById(R.id.setting_branch_summary);
-        TextView backendSummary = settingsView.findViewById(R.id.setting_backend_summary);
         TextView shortcutsSummary = settingsView.findViewById(R.id.setting_shortcuts_summary);
-        updateSettingsSummaries(themeSummary, branchSummary, backendSummary, shortcutsSummary);
+        updateSettingsSummaries(themeSummary, branchSummary, shortcutsSummary);
 
         final long[] lastClickMs = {0L};
         View.OnClickListener guardedClick = view -> {
@@ -453,8 +451,6 @@ public class HomeActivity extends AppCompatActivity {
                 showThemePreferenceDialog();
             } else if (id == R.id.setting_branch_row) {
                 showBranchNameEditor(branchSummary);
-            } else if (id == R.id.setting_backend_row) {
-                showBackendUrlEditor(backendSummary);
             } else if (id == R.id.setting_shortcuts_row) {
                 showHomeShortcutsEditor(shortcutsSummary);
             } else if (id == R.id.setting_reset) {
@@ -465,7 +461,6 @@ public class HomeActivity extends AppCompatActivity {
         int[] rowIds = {
                 R.id.setting_theme_row,
                 R.id.setting_branch_row,
-                R.id.setting_backend_row,
                 R.id.setting_shortcuts_row,
                 R.id.setting_reset
         };
@@ -483,7 +478,6 @@ public class HomeActivity extends AppCompatActivity {
     private void updateSettingsSummaries(
             TextView themeSummary,
             TextView branchSummary,
-            TextView backendSummary,
             TextView shortcutsSummary
     ) {
         String[] themeNames = {"Según el dispositivo", "Claro", "Oscuro"};
@@ -492,21 +486,10 @@ public class HomeActivity extends AppCompatActivity {
                 ? themeNames[theme]
                 : themeNames[AppThemeManager.THEME_SYSTEM]);
         branchSummary.setText(AppPreferencesManager.getBranchName(this));
-        // En modo Offline-First no mostramos URL de backend remoto
-        backendSummary.setText("Modo offline");
         int shortcutCount = AppPreferencesManager.getVisibleShortcuts(this).size();
         shortcutsSummary.setText(shortcutCount + (shortcutCount == 1
                 ? " acceso visible"
                 : " accesos visibles"));
-    }
-
-    private void showBackendUrlEditor(TextView backendSummary) {
-        // En modo Offline-First ya no es necesario configurar un backend URL.
-        // Los pagos Khipu se procesan mediante deep links locales y Room persistence.
-        backendSummary.setText("Modo offline activo");
-        Snackbar.make(backendSummary,
-                "La aplicación funciona en modo 100% Offline-First. Sin dependencia de servidor Render.",
-                Snackbar.LENGTH_LONG).show();
     }
 
     private void showThemePreferenceDialog() {

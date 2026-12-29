@@ -3,10 +3,6 @@ plugins {
      id 'com.google.gms.google-services'
 }
 
-def khipuApiKey = providers.gradleProperty("khipuApiKey")
-        .orElse(providers.environmentVariable("KHIPU_API_KEY"))
-        .getOrElse("")
-
 android {
     namespace 'com.example.myapplication'
     compileSdk 34
@@ -24,11 +20,6 @@ android {
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
-        // Configuración Khipu v3 desde variables de entorno/gradle property
-        buildConfigField "String", "KHIPU_API_KEY", "\"${escapedKhipuApiKey}\""
-        // Ya no hay URL de backend remoto; la app es 100% Offline-First
-        buildConfigField "String", "KHIPU_RETURN_URL", '"ferrestock://pago-exitoso"'
-        buildConfigField "String", "KHIPU_CANCEL_URL", '"ferrestock://pago-cancelado"'
     }
 
     buildTypes {
@@ -94,8 +85,15 @@ dependencies {
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
     implementation 'com.google.zxing:core:3.5.3'
 
+    // ─── Open Food Facts / consulta de precios ───────────────────────────────────
+    implementation 'com.squareup.retrofit2:retrofit:2.9.0'
+    implementation 'com.squareup.retrofit2:converter-gson:2.9.0'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.squareup.okhttp3:logging-interceptor:4.12.0'
+
     // ─── Tests ────────────────────────────────────────────────────────────────────────────────────────────────────
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test.ext:junit:1.1.5'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'
+    androidTestImplementation 'androidx.room:room-testing:2.6.1'
 }

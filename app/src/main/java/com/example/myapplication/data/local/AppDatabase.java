@@ -9,11 +9,9 @@ import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
 import com.example.myapplication.data.local.dao.MovementDao;
-import com.example.myapplication.data.local.dao.PaymentDao;
 import com.example.myapplication.data.local.dao.ProductDao;
 import com.example.myapplication.data.local.dao.UserDao;
 import com.example.myapplication.data.local.entity.MovementEntity;
-import com.example.myapplication.data.local.entity.PaymentEntity;
 import com.example.myapplication.data.local.entity.ProductEntity;
 import com.example.myapplication.data.local.entity.UserEntity;
 
@@ -21,10 +19,9 @@ import com.example.myapplication.data.local.entity.UserEntity;
     entities = {
         ProductEntity.class,
         MovementEntity.class,
-        UserEntity.class,
-        PaymentEntity.class
+        UserEntity.class
     },
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -35,7 +32,6 @@ public abstract class AppDatabase extends RoomDatabase {
 
     public abstract ProductDao productDao();
     public abstract MovementDao movementDao();
-    public abstract PaymentDao paymentDao();
     public abstract UserDao userDao();
 
     static final Migration MIGRATION_1_2 = new Migration(1, 2) {
@@ -129,6 +125,13 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    public static final Migration MIGRATION_6_7 = new Migration(6, 7) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("DROP TABLE IF EXISTS `payments`");
+        }
+    };
+
     public static AppDatabase getInstance(Context context) {
         if (instance == null) {
             synchronized (AppDatabase.class) {
@@ -139,8 +142,7 @@ public abstract class AppDatabase extends RoomDatabase {
                             DATABASE_NAME
                         )
                         .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
-                                MIGRATION_4_5, MIGRATION_5_6)
-                        .fallbackToDestructiveMigration()
+                                MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                         .build();
                 }
             }

@@ -418,39 +418,6 @@
                 app:iconGravity="textStart"
                 android:layout_marginBottom="16dp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cobrar_khipu"
-                style="@style/Widget.MaterialComponents.Button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="COBRAR CON KHIPU"
-                android:textSize="15sp"
-                android:textStyle="bold"
-                android:textColor="@color/neu_form_text"
-                app:backgroundTint="@color/neu_tint_turquoise"
-                app:cornerRadius="28dp"
-                android:layout_marginBottom="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_consultar_pago"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="REINTENTAR / CONSULTAR PAGO"
-                android:textSize="14sp"
-                android:visibility="gone"
-                android:layout_marginBottom="16dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_cancelar_pago_pendiente"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="CANCELAR VENTA PENDIENTE"
-                android:textSize="14sp"
-                android:visibility="gone"
-                android:layout_marginBottom="16dp" />
-
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

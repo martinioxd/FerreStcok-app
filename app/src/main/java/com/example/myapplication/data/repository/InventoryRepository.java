@@ -11,6 +11,7 @@ import com.example.myapplication.data.local.dao.MovementDao;
 import com.example.myapplication.data.local.dao.ProductDao;
 import com.example.myapplication.data.local.entity.MovementEntity;
 import com.example.myapplication.data.local.entity.ProductEntity;
+import com.example.myapplication.data.remote.model.OpenFoodFactsResponse;
 import com.example.myapplication.util.Resource;
 import com.google.firebase.database.DataSnapshot;
 import com.google.firebase.database.DatabaseReference;
@@ -19,6 +20,7 @@ import com.google.firebase.database.DatabaseError;
 import com.google.firebase.database.ValueEventListener;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -50,6 +52,8 @@ public class InventoryRepository {
     private final DatabaseReference usersRootRef;
     private DatabaseReference userProductsRef;
     private DatabaseReference userMovementsRef;
+    private int currentUserId;
+    private String currentFirebaseUid = "";
 
     private final ExecutorService dbExecutor;
     private final AtomicBoolean firebaseSyncInProgress = new AtomicBoolean(false);
@@ -60,6 +64,8 @@ public class InventoryRepository {
         productDao = database.productDao();
         movementDao = database.movementDao();
         dbExecutor = Executors.newFixedThreadPool(4);
+        currentUserId = userId;
+        currentFirebaseUid = firebaseUid != null ? firebaseUid : "";
 
         // Referencias Firebase - persistence enabled en InventoryApplication
         usersRootRef = FirebaseDatabase.getInstance().getReference("users");
@@ -170,64 +176,22 @@ public class InventoryRepository {
 
         dbExecutor.execute(() -> {
             try {
-                ProductEntity product = productDao.getProductByIdSync(productId);
-                if (product == null) {
-                    result.postValue(Resource.error("Producto no encontrado con ID: " + productId, null));
-                    return;
-                }
-
-                int stockBefore = product.getStock();
-                int stockAfter;
-
-                switch (movementType) {
-                    case MovementEntity.TYPE_ENTRADA:
-                        stockAfter = stockBefore + quantity;
-                        break;
-                    case MovementEntity.TYPE_SALIDA:
-                    case MovementEntity.TYPE_MERMA:
-                        if (stockBefore < quantity) {
-                            result.postValue(Resource.error(
-                                    "Stock insuficiente. Stock actual: " + stockBefore +
-                                            ", intentando restar: " + quantity,
-                                    null));
-                            return;
-                        }
-                        stockAfter = Math.max(0, stockBefore - quantity);
-                        break;
-                    default:
-                        result.postValue(Resource.error("Tipo de movimiento inválido: " + movementType, null));
-                        return;
-                }
-
-                // Descuento atómico local en Room
-                productDao.updateStock(productId, stockAfter, System.currentTimeMillis());
-
-                MovementEntity movement = new MovementEntity();
-                movement.setProductId(productId);
-                movement.setProductName(product.getName());
-                movement.setMovementType(movementType);
-                movement.setQuantity(quantity);
-                movement.setStockBefore(stockBefore);
-                movement.setStockAfter(stockAfter);
-                movement.setUser(user != null ? user : "Sistema");
-                movement.setNotes(notes);
-                movement.setUserId(currentUserId);
-                movement.setTimestamp(System.currentTimeMillis());
-
-                long movementId = movementDao.insertMovement(movement);
-                if (movementId > 0) {
-                    movement.setId((int) movementId);
-                }
+                long timestamp = System.currentTimeMillis();
+                MovementEntity movement = applyMovementAtomically(
+                        database, currentUserId, productId, quantity,
+                        movementType, user, notes, timestamp);
+                ProductEntity product = productDao.getProductByIdSync(productId, currentUserId);
 
                 Log.d(TAG, String.format(
                         "Movimiento registrado — Tipo: %s | Producto: %s | %d → %d",
-                        movementType, product.getName(), stockBefore, stockAfter));
+                        movementType, movement.getProductName(),
+                        movement.getStockBefore(), movement.getStockAfter()));
 
-                // Persistir a Firebase como respaldo (modo offline-first)
                 writeMovementToFirebase(movement, product);
 
                 result.postValue(Resource.success(null));
-
+            } catch (IllegalArgumentException e) {
+                result.postValue(Resource.error(e.getMessage(), null));
             } catch (Exception e) {
                 Log.e(TAG, "Error al registrar movimiento", e);
                 result.postValue(Resource.error("Error interno: " + e.getMessage(), null));
@@ -235,6 +199,80 @@ public class InventoryRepository {
         });
 
         return result;
+    }
+
+    static MovementEntity applyMovementAtomically(
+            AppDatabase database,
+            int userId,
+            int productId,
+            int quantity,
+            String movementType,
+            String user,
+            String notes,
+            long timestamp) {
+        final MovementEntity[] savedMovement = new MovementEntity[1];
+        database.runInTransaction(() -> {
+            if (quantity <= 0) {
+                throw new IllegalArgumentException("La cantidad debe ser mayor a 0.");
+            }
+            if (!MovementEntity.TYPE_ENTRADA.equals(movementType)
+                    && !MovementEntity.TYPE_SALIDA.equals(movementType)
+                    && !MovementEntity.TYPE_MERMA.equals(movementType)) {
+                throw new IllegalArgumentException("Tipo de movimiento inválido: " + movementType);
+            }
+
+            ProductEntity product = database.productDao()
+                    .getProductByIdSync(productId, userId);
+            if (product == null) {
+                throw new IllegalArgumentException(
+                        "Producto no encontrado o no pertenece al usuario actual.");
+            }
+
+            int stockBefore = product.getStock();
+            int stockAfter;
+            if (MovementEntity.TYPE_ENTRADA.equals(movementType)) {
+                if (stockBefore > Integer.MAX_VALUE - quantity) {
+                    throw new IllegalArgumentException(
+                            "La entrada excede el máximo permitido de stock.");
+                }
+                stockAfter = stockBefore + quantity;
+            } else {
+                if (stockBefore < quantity) {
+                    throw new IllegalArgumentException(
+                            "Stock insuficiente. Stock actual: " + stockBefore
+                                    + ", intentando restar: " + quantity);
+                }
+                stockAfter = stockBefore - quantity;
+            }
+
+            long updatedAt = timestamp > 0 ? timestamp : System.currentTimeMillis();
+            int updatedRows = database.productDao().updateStockIfMatches(
+                    productId, userId, stockBefore, stockAfter, updatedAt);
+            if (updatedRows != 1) {
+                throw new IllegalArgumentException(
+                        "El stock cambió mientras se registraba el movimiento.");
+            }
+
+            MovementEntity movement = new MovementEntity();
+            movement.setProductId(productId);
+            movement.setProductName(product.getName());
+            movement.setMovementType(movementType);
+            movement.setQuantity(quantity);
+            movement.setStockBefore(stockBefore);
+            movement.setStockAfter(stockAfter);
+            movement.setUser(user != null && !user.trim().isEmpty() ? user.trim() : "Sistema");
+            movement.setNotes(notes);
+            movement.setUserId(userId);
+            movement.setTimestamp(updatedAt);
+
+            long movementId = database.movementDao().insertMovement(movement);
+            if (movementId <= 0) {
+                throw new IllegalStateException("No se pudo registrar el movimiento.");
+            }
+            movement.setId((int) movementId);
+            savedMovement[0] = movement;
+        });
+        return savedMovement[0];
     }
 
     public LiveData<Resource<Void>> cancelOutputMovement(int movementId, String reason) {
@@ -260,10 +298,6 @@ public class InventoryRepository {
                     if (movement.isCancelled()) {
                         throw new IllegalArgumentException("Esta salida ya fue anulada.");
                     }
-                    String notes = movement.getNotes();
-                    boolean isKhipuMovement = "Venta Khipu".equalsIgnoreCase(movement.getUser())
-                            || (notes != null && (notes.startsWith("Pago ")
-                            || notes.toLowerCase(java.util.Locale.ROOT).contains("khipu")));
                     if (movement.getQuantity() <= 0) {
                         throw new IllegalArgumentException("La cantidad de la salida no es válida.");
                     }
@@ -272,14 +306,6 @@ public class InventoryRepository {
                     int deleted = movementDao.deleteMovementById(movementId, operationUserId);
                     if (deleted != 1) {
                         throw new IllegalArgumentException("Esta salida ya fue anulada.");
-                    }
-
-                    if (isKhipuMovement) {
-                        movement.setCancelled(true);
-                        movement.setCancelReason(normalizedReason);
-                        movement.setCancelledAt(cancelledAt);
-                        movementToSync[0] = movement;
-                        return;
                     }
 
                     ProductEntity product = productDao.getProductByIdSync(movement.getProductId());
@@ -500,8 +526,9 @@ public class InventoryRepository {
             productDao.updateProduct(product);
         }
 
+        final String remoteIdToWrite = remoteId;
         Map<String, Object> payload = new HashMap<>();
-        payload.put("remoteId", remoteId);
+        payload.put("remoteId", remoteIdToWrite);
         payload.put("localId", product.getId());
         payload.put("name", product.getName());
         payload.put("category", product.getCategory());
@@ -515,11 +542,11 @@ public class InventoryRepository {
         payload.put("updatedAt", product.getUpdatedAt());
         payload.put("userId", currentUserId);
 
-        userProductsRef.child(remoteId).setValue(payload, (error, ref) -> {
+        userProductsRef.child(remoteIdToWrite).setValue(payload, (error, ref) -> {
             if (error != null) {
                 Log.e(TAG, "Error guardando producto en Firebase: " + error.getMessage());
             } else {
-                Log.d(TAG, "Producto sincronizado en Firebase: " + remoteId);
+                Log.d(TAG, "Producto sincronizado en Firebase: " + remoteIdToWrite);
             }
         });
     }
@@ -564,6 +591,12 @@ public class InventoryRepository {
                 Log.d(TAG, "Movimiento sincronizado en Firebase: " + remoteId);
             }
         });
+    }
+
+    private void logCancellationSyncError(DatabaseError error) {
+        if (error != null) {
+            Log.e(TAG, "Error anulando movimiento en Firebase: " + error.getMessage());
+        }
     }
 
     private void writeMovementCancellationToFirebase(
@@ -713,6 +746,10 @@ public class InventoryRepository {
 
     // --- Operaciones publicas ---
 
+    public LiveData<List<ProductEntity>> searchProducts(String query) {
+        return productDao.searchProducts(query, currentUserId);
+    }
+
     public LiveData<List<MovementEntity>> getAllMovements() {
         return movementDao.getAllMovements(currentUserId);
     }
@@ -763,22 +800,21 @@ public class InventoryRepository {
     ) {
         MutableLiveData<Resource<OpenFoodFactsResponse>> result = new MutableLiveData<>();
         result.postValue(Resource.loading());
-        // En modo offline-first, consultamos solo la base local
-        ProductEntity local = productDao.getProductByBarcodeSync(barcode);
-        if (local != null) {
-            result.postValue(Resource.success(new OpenFoodFactsResponse(
-                    1, "Encontrado localmente", local.getName(), local.getPrice()
-            )));
-        } else {
-            result.postValue(Resource.error(
-                    "Producto no encontrado localmente. Agrega el producto manualmente.",
-                    null));
-        }
+        dbExecutor.execute(() -> {
+            ProductEntity local = productDao.getProductByBarcodeSync(barcode);
+            if (local != null) {
+                result.postValue(Resource.success(new OpenFoodFactsResponse(
+                        1, "Encontrado localmente", local.getName(), local.getPrice())));
+            } else {
+                result.postValue(Resource.error(
+                        "Producto no encontrado localmente. Agrega el producto manualmente.",
+                        null));
+            }
+        });
         return result;
     }
 
     public void cleanupNonPaidAndCancelledRecords() {
-        database.paymentDao().deleteAllCancelledPayments();
         movementDao.deleteAllCancelledMovements();
     }
 }

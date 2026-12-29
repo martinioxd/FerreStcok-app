@@ -18,6 +18,15 @@ import com.google.gson.annotations.SerializedName;
  */
 public class OpenFoodFactsResponse {
 
+    public OpenFoodFactsResponse() {}
+
+    public OpenFoodFactsResponse(int status, String statusVerbose,
+                                 String productName, double price) {
+        this.status = status;
+        this.statusVerbose = statusVerbose;
+        this.product = new Product(productName);
+    }
+
     /**
      * Estado de la respuesta.
      * 1 = producto encontrado.
@@ -49,6 +58,11 @@ public class OpenFoodFactsResponse {
      * Contiene los campos relevantes para el formulario de la app.
      */
     public static class Product {
+        public Product() {}
+
+        public Product(String productName) {
+            this.productName = productName;
+        }
 
         /** Nombre del producto en el idioma predeterminado. */
         @SerializedName("product_name")

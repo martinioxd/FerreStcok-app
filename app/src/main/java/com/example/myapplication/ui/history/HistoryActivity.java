@@ -113,19 +113,6 @@ public class HistoryActivity extends AppCompatActivity {
             Toast.makeText(this, "Esta salida ya está anulada.", Toast.LENGTH_SHORT).show();
             return;
         }
-        String notes = movement.getNotes();
-        if (notes != null && notes.startsWith("Pago ")) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Salida vinculada a Khipu")
-                    .setMessage(
-                            "No se puede anular desde el inventario: esto no cancela ni " +
-                                    "reembolsa el pago. Gestiona primero la operación en Khipu."
-                    )
-                    .setPositiveButton("Entendido", null)
-                    .show();
-            return;
-        }
-
         String[] reasons = {
                 "No pagada",
                 "Pedido equivocado",

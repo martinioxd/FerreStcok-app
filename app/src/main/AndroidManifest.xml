@@ -73,44 +73,10 @@
         <!-- Pantalla de Salida Nueva (Despacho de stock) -->
         <activity
             android:name=".ui.salida.SalidaNuevaActivity"
-            android:exported="true"
+            android:exported="false"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
-            android:parentActivityName=".ui.home.HomeActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="ferrestock"
-                    android:host="payment" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="ferrestock"
-                    android:host="pago" />
-            </intent-filter>
-            <!-- Deep links para retorno de Khipu Developer Simulator -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="ferrestock"
-                    android:host="pago-exitoso" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="ferrestock"
-                    android:host="pago-cancelado" />
-            </intent-filter>
-        </activity>
+            android:parentActivityName=".ui.home.HomeActivity" />
 
         <!-- Escáner ZXing con orientación libre (vertical y horizontal) -->
         <activity

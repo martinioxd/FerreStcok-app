@@ -21,6 +21,7 @@ import com.example.myapplication.R;
 import com.example.myapplication.data.local.entity.ProductEntity;
 import com.example.myapplication.data.remote.model.OpenFoodFactsResponse;
 import com.example.myapplication.ui.dashboard.DashboardActivity;
+import com.example.myapplication.util.InventoryNumberUtils;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.snackbar.Snackbar;
@@ -383,17 +384,17 @@ public class FormActivity extends AppCompatActivity {
             tilStock.setError("Ingresa la cantidad en stock");
             isValid = false;
         } else {
-            try {
-                stock = Integer.parseInt(stockStr);
-                if (stock < 0) {
-                    tilStock.setError("El stock no puede ser negativo");
-                    isValid = false;
+            Integer parsedStock = InventoryNumberUtils.parseNonNegativeStock(stockStr);
+            if (parsedStock == null) {
+                if (InventoryNumberUtils.parseInteger(stockStr) == null) {
+                    tilStock.setError("Cantidad de stock inválida");
                 } else {
-                    tilStock.setError(null);
+                    tilStock.setError("El stock no puede ser negativo");
                 }
-            } catch (NumberFormatException e) {
-                tilStock.setError("Cantidad de stock inválida");
                 isValid = false;
+            } else {
+                stock = parsedStock;
+                tilStock.setError(null);
             }
         }
 

@@ -22,6 +22,7 @@ import com.example.myapplication.data.local.entity.ProductEntity;
 import com.example.myapplication.ui.form.FormActivity;
 import com.example.myapplication.ui.history.HistoryActivity;
 import com.example.myapplication.ui.home.HomeActivity;
+import com.example.myapplication.util.InventoryNumberUtils;
 import com.example.myapplication.util.Resource;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -203,13 +204,7 @@ public class DashboardActivity extends AppCompatActivity implements ProductAdapt
                 .setMessage("¿Estás seguro de que deseas eliminar '" + product.getName() + "'?\nEsta acción no se puede deshacer.")
                 .setPositiveButton("Eliminar", (dialog, which) -> {
                     viewModel.deleteProduct(product);
-                    Snackbar.make(recyclerProducts, "Producto eliminado", Snackbar.LENGTH_LONG)
-                            .setAction("Deshacer", v -> {
-                                // Insertar de nuevo si el usuario toca Deshacer
-                                product.setId(0); // ID nuevo
-                                viewModel.registerMovement(product.getId(), 0, MovementEntity.TYPE_ENTRADA, "Admin", "Restaurado");
-                            })
-                            .show();
+                    Snackbar.make(recyclerProducts, "Producto eliminado", Snackbar.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
@@ -269,8 +264,8 @@ public class DashboardActivity extends AppCompatActivity implements ProductAdapt
                         return;
                     }
 
-                    int quantity = Integer.parseInt(qtyStr);
-                    if (quantity <= 0) {
+                    Integer quantity = InventoryNumberUtils.parsePositiveQuantity(qtyStr);
+                    if (quantity == null) {
                         Toast.makeText(this, "La cantidad debe ser mayor a 0", Toast.LENGTH_SHORT).show();
                         return;
                     }

@@ -16,6 +16,7 @@ import androidx.lifecycle.ViewModelProvider;
 import com.example.myapplication.R;
 import com.example.myapplication.data.local.entity.MovementEntity;
 import com.example.myapplication.data.local.entity.ProductEntity;
+import com.example.myapplication.util.InventoryNumberUtils;
 import com.example.myapplication.util.Resource;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
@@ -166,11 +167,11 @@ public class SalidaNuevaActivity extends AppCompatActivity {
     }
 
     private int parseQuantity() {
-        try {
-            return Integer.parseInt(quantityInput.getText().toString().trim());
-        } catch (Exception ignored) {
-            return 0;
-        }
+        Integer quantity = InventoryNumberUtils.parsePositiveQuantity(
+                quantityInput.getText() == null
+                        ? ""
+                        : quantityInput.getText().toString());
+        return quantity != null ? quantity : 0;
     }
 
     private void registerMovement() {
